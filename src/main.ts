@@ -3,11 +3,14 @@ import { parseDocument } from './document'
 import { MarkdownItRenderer } from './renderer'
 import { PresentationRuntime } from './runtime'
 import { AudienceView } from './audience-view'
-import markdown from './demos/demo1.md?raw'
+import markdown from './demos/demo3.md?raw'
 import './style.css'
 
 // Parse the Markdown document
-const documentModel = parseDocument(markdown)
+const documentModel = parseDocument(markdown, {
+    slideBreak: 'both',
+    headingLevel: 2
+})
 
 // Render slides
 const renderer = new MarkdownItRenderer()
