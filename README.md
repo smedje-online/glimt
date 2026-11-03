@@ -18,7 +18,7 @@ Instead of relying on traditional presentation software, Glimt embraces **presen
 
 Glimt builds on [Marp](https://marp.app/) and aims to provide a flexible presentation experience with a particular focus on presenter tools, extensibility, and interactive content.
 
-The long-term ambition is to explore what a modern, open alternative to traditional presentation software could look like — without trying to recreate every feature of PowerPoint.
+The long-term ambition is to explore how open web technologies can enable a more flexible, extensible, and expressive way of creating and delivering presentations.
 
 ## Why Glimt?
 
@@ -28,7 +28,7 @@ When presenting with two screens, the presenter should be able to control the en
 
 Marp provides an excellent foundation for creating presentations using Markdown, but its Presenter View is intentionally minimal.
 
-Rather than modifying Marp itself, Glimt explores building a custom presentation experience on top of **Marp Core**.
+Rather than extending the existing presentation interface, Glimt explores building a custom presentation experience on top of **Marp Core**.
 
 What began as an idea for an extensible presenter toolbar gradually evolved into a broader experiment in browser-based presentation software.
 
