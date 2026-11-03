@@ -2,142 +2,147 @@
 
 **Present freely.**
 
-*An experimental, Markdown-based presentation platform built with open web technologies.*
+*An experimental, Markdown-first presentation platform built with open web technologies.*
 
 ## What is Glimt?
 
-Glimt is an experimental presentation platform that explores a different approach to creating and delivering presentations.
+Glimt explores a simple idea: **presentation content should belong to its author, not to the software used to display it.**
 
-Instead of relying on traditional presentation software, Glimt embraces **presentation as code**:
+A Glimt presentation starts as an ordinary Markdown document. Its content stays readable, editable, reusable, and version-controllable without Glimt or any particular presentation application. Styling, navigation, and interaction are concerns of the presentation layer.
 
-- **Markdown** for content
-- **CSS** for styling and layouts
+Glimt embraces **presentation as code**:
+
+- **Markdown** for content and structure
+- **CSS** for visual presentation
 - **TypeScript** for presentation logic and interaction
-- **HTML** for browser-based presentations
+- **HTML** for browser-based delivery
 - **Git** for version control
-
-Glimt builds on [Marp](https://marp.app/) and aims to provide a flexible presentation experience with a particular focus on presenter tools, extensibility, and interactive content.
 
 The long-term ambition is to explore how open web technologies can enable a more flexible, extensible, and expressive way of creating and delivering presentations.
 
 ## Why Glimt?
 
-Glimt started with a simple frustration.
+Glimt began with a practical need: a more capable **Presenter View** for teaching with two screens. The presenter should be able to navigate and control a presentation without interacting with the audience-facing display.
 
-When presenting with two screens, the presenter should be able to control the entire presentation from the Presenter View, without having to interact with the audience-facing screen.
-
-Marp provides an excellent foundation for creating presentations using Markdown, but its Presenter View is intentionally minimal.
-
-Rather than extending the existing presentation interface, Glimt explores building a custom presentation experience on top of **Marp Core**.
-
-What began as an idea for an extensible presenter toolbar gradually evolved into a broader experiment in browser-based presentation software.
+The original idea emerged while using [Marp](https://marp.app/), whose Markdown-based approach remains an important inspiration. Over time, the project evolved into an experiment with a **standalone presentation architecture**, independent of any particular Markdown rendering engine or presentation framework.
 
 ## Design principles
 
-Glimt is guided by a few principles:
+**Content belongs to the author**  
+Presentations remain ordinary Markdown documents, accessible and useful without Glimt.
 
-**Open by design**  
-Prefer open formats, web standards, and portable technologies over proprietary ecosystems.
+**Separate content from presentation**  
+Themes, layouts, navigation, and other presentation settings should be configurable without embedding tool-specific instructions in the content.
 
-**Markdown first**  
-Presentation content should remain readable, editable, and version-controllable as plain text.
+**Use established standards**  
+Prefer standard Markdown, HTML, CSS, browser APIs, and open tooling over proprietary file formats or custom syntax.
 
-**Build on existing tools**  
-Use Marp Core for Markdown rendering rather than reinventing functionality that already works well.
+**Keep the rendering engine replaceable**  
+Glimt determines slide boundaries and presentation behavior independently of the renderer. Existing Markdown libraries can handle parsing and HTML rendering.
 
 **Presenter experience matters**  
-The presenter should have a useful, flexible interface for controlling and navigating presentations.
+Design presenter controls and multi-screen workflows as first-class features.
 
-**Extensible, not complicated**  
-Keep the core simple while allowing more advanced presentation features to evolve over time.
+**Keep it small and extensible**  
+Explore working features incrementally before introducing more elaborate infrastructure.
 
-**Compatibility matters**  
-Existing Marp presentations should work with little or no modification. Glimt-specific features should remain optional wherever possible.
+## Markdown and slide boundaries
+
+Glimt aims to work with ordinary Markdown, without requiring presentation-specific front matter or directives.
+
+For example:
+
+```markdown
+# Introduction to cybersecurity
+
+Why does software security matter?
+
+---
+
+## Threat modeling
+
+An introduction to STRIDE.
+
+---
+
+## Secure coding
+
+How can we prevent vulnerabilities?
+```
+
+The slide boundaries are derived from standard Markdown constructs, using a configurable strategy:
+
+| Strategy | Behavior |
+|---|---|
+| `separator` | A thematic break (for example `---`) starts a new slide |
+| `heading` | A configured heading level (H1 by default) starts a new slide |
+| `both` | Either a thematic break or the configured heading level starts a new slide |
+
+**Proposed default:** `separator`, so document heading levels retain their semantic meaning. When thematic breaks are used as slide boundaries, they cannot simultaneously serve as horizontal rules within slides.
+
+The parser must distinguish a thematic break from Setext headings, fenced code blocks, and other Markdown constructs. The exact configuration format is not finalized.
 
 ## Architecture
 
-Glimt separates rendering, presentation logic, and user interfaces.
+Glimt separates document interpretation, HTML rendering, presentation behavior, and user interfaces:
 
 ```text
-Marp Markdown + CSS
-        |
-        v
-     Marp Core
-        |
-        v
- Glimt Presentation Runtime
-        |
-        +------------------+
-        |                  |
-        v                  v
-  Audience View      Presenter View
+Markdown document (.md)      External presentation settings
+           |                              |
+           +---------------+--------------+
+                           |
+                           v
+                 Glimt document layer
+              (structure & slide boundaries)
+                           |
+                           v
+                Markdown rendering adapter
+                   (replaceable engine)
+                           |
+                           v
+                 Glimt presentation runtime
+              (navigation, state, interaction)
+                           |
+                    +------+------+
+                    |             |
+                    v             v
+              Audience View   Presenter View
 ```
 
-The main responsibilities are:
-
-- **Marp Core:** Rendering Markdown into HTML and CSS.
-- **Glimt Runtime:** Slide navigation, presentation state, transitions, and synchronization.
-- **Glimt UI:** Audience View, Presenter View, controls, and navigation tools.
-- **Build tooling:** Packaging presentations for browser-based delivery.
-
-The architecture is still experimental and may evolve as the project develops.
+The diagram is conceptual. A Markdown parser and renderer still need to be selected. Marp may remain useful as a reference or optional adapter, but **Glimt must not depend on Marp to define slides or presentation state**.
 
 ## Roadmap
 
-Glimt is being developed incrementally, starting with a minimal presentation runtime.
+Glimt is being developed through small experiments rather than fixed releases.
 
 | Milestone | Goal |
 |---|---|
-| 0.1 | Render Marp Markdown and implement custom slide navigation |
-| 0.2 | Introduce Presenter View and synchronize presentation windows |
+| 0.1 | Parse a standard Markdown file, split it into slides, render HTML, and navigate between slides with Glimt's own runtime |
+| 0.2 | Add Presenter View and synchronize it with Audience View |
 | 0.3 | Add an extensible presenter toolbar and slide overview |
-| 0.4 | Explore transitions and incremental content reveals |
-| 0.5 | Experiment with advanced layouts and themes |
-| 0.6 | Package presentations for standalone, preferably offline, use |
+| 0.4 | Explore transitions and incremental reveals |
+| 0.5 | Explore themes and advanced layouts |
+| 0.6 | Package presentations for convenient browser-based, preferably offline, delivery |
 
-These milestones describe a direction rather than a fixed release schedule.
-
-### Future possibilities
-
-Beyond the initial milestones, Glimt may explore interactive slides, configurable presenter layouts, non-linear navigation, animated diagrams, and richer presentation experiences.
-
-These are ideas, not commitments.
+Future possibilities include speaker notes, configurable presenter layouts, non-linear navigation, interactive slides, and animated diagrams. These are ideas, not commitments.
 
 ## Technology
 
-The initial technology choices are:
-
-- TypeScript
-- Marp Core
-- HTML and CSS
-- Node.js
-- Git
-
-Additional tools and frameworks will be introduced only when they solve a concrete problem.
+Current direction: TypeScript, standard Markdown, HTML/CSS, browser APIs, Node.js, and Git. The Markdown parser, renderer, UI framework, build tooling, and testing tools have **not yet been finalized**.
 
 ## Project status
 
-**Status: Early experimentation / Pre-alpha**
+**Early experimentation / pre-alpha.**
 
-Glimt is currently a personal learning and experimentation project.
-
-The first objective is deliberately small:
-
-> Render an existing Marp Markdown presentation using Marp Core and navigate its slides using Glimt's own presentation runtime.
-
-There is no stable release or installation procedure yet.
+The first technical goal is to open a standard Markdown document in the browser as multiple slides, with Glimt controlling the navigation. There is no stable release or installation procedure yet.
 
 ## Open source
 
-Glimt is currently a personal project, but it may become an open source project in the future.
-
-The choice of license, distribution model, and contribution guidelines has not yet been finalized.
+Glimt is currently a personal learning project with the possibility of becoming open source. Repository publication, licensing, and contribution arrangements are not yet finalized.
 
 ## The name
 
-*Glimt* is a Scandinavian word associated with a brief flash or glimpse of light.
-
-It reflects the idea of making something visible, sharing an insight, or illuminating a subject — one slide at a time.
+*Glimt* is a Scandinavian word associated with a brief flash or glimpse of light: a small moment of insight.
 
 ---
 
