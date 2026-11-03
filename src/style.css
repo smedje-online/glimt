@@ -1,0 +1,56 @@
+
+:root {
+  font-family: system-ui, sans-serif;
+  background: #111827;
+  color: white;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+
+#presentation {
+  width: 100%;
+  height: 100dvh;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+/* 16:9 slide fitting */
+#slides {
+  width: min(100vw, calc(100dvh * 16 / 9));
+  aspect-ratio: 16 / 9;
+}
+
+/* Hide all slides except the active one */
+#slides svg[data-marpit-svg] {
+  display: none;
+  width: 100%;
+  height: auto;
+}
+
+#slides svg[data-marpit-svg].is-active {
+  display: block;
+}
+
+/* Slide counter */
+#status {
+  position: fixed;
+  right: 24px;
+  bottom: 20px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.65);
+  color: white;
+  font-size: 14px;
+  z-index: 10;
+}
