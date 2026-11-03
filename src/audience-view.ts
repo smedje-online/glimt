@@ -2,9 +2,8 @@
 import { PresentationRuntime } from './runtime'
 
 export class AudienceView {
-
     private readonly runtime: PresentationRuntime
-    private readonly slides: Element[]
+    private readonly slides: HTMLElement[]
     private readonly status: HTMLElement
 
     constructor(
@@ -13,24 +12,31 @@ export class AudienceView {
         statusElement: HTMLElement
     ) {
         this.runtime = runtime
+        this.status = statusElement
 
         this.slides = Array.from(
-            slideContainer.querySelectorAll('svg[data-marpit-svg]')
+            slideContainer.querySelectorAll<HTMLElement>(
+                '.glimt-slide'
+            )
         )
 
-        this.status = statusElement
+        if (this.slides.length !== runtime.totalSlides) {
+            throw new Error('Slide count mismatch')
+        }
 
         this.render(runtime.activeIndex)
 
-        runtime.subscribe((index) => {
+        runtime.subscribe(index => {
             this.render(index)
         })
     }
 
-
     private render(index: number): void {
         this.slides.forEach((slide, slideIndex) => {
-            slide.classList.toggle('is-active', slideIndex === index)
+            const active = slideIndex === index
+
+            slide.classList.toggle('is-active', active)
+            slide.hidden = !active
         })
 
         this.status.textContent =

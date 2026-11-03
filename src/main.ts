@@ -1,42 +1,57 @@
 
-import { Marp } from '@marp-team/marp-core'
-import { browser } from '@marp-team/marp-core/browser'
+import { parseDocument } from './document'
+import { MarkdownItRenderer } from './renderer'
 import { PresentationRuntime } from './runtime'
 import { AudienceView } from './audience-view'
-import markdown from './demo.md?raw'
+import markdown from './demos/demo1.md?raw'
 import './style.css'
 
-const marp = new Marp({
-    script: false,
-    inlineSVG: true
-})
+// Parse the Markdown document
+const documentModel = parseDocument(markdown)
 
-const { html, css } = marp.render(markdown)
+// Render slides
+const renderer = new MarkdownItRenderer()
 
+const slidesHtml = documentModel.slides
+    .map(slide => `
+    <section class="glimt-slide" hidden>
+      ${renderer.render(slide.markdown)}
+    </section>
+  `)
+    .join('')
+
+// Mount presentation
 const app = document.querySelector<HTMLDivElement>('#app')!
 
 app.innerHTML = `
-  <style>${css}</style>
   <main id="presentation">
-    <div id="slides">${html}</div>
+    <div id="slides">
+      ${slidesHtml}
+    </div>
   </main>
   <div id="status"></div>
 `
 
-const slideContainer = document.querySelector<HTMLElement>('#slides')!
-const statusElement = document.querySelector<HTMLElement>('#status')!
+const slideContainer =
+    document.querySelector<HTMLElement>('#slides')!
 
-browser(slideContainer)
+const statusElement =
+    document.querySelector<HTMLElement>('#status')!
 
-const slides = slideContainer.querySelectorAll(
-    'svg[data-marpit-svg]'
+// Initialize Glimt runtime
+const runtime = new PresentationRuntime(
+    documentModel.slides.length
 )
 
-const runtime = new PresentationRuntime(slides.length)
+// Initialize Audience View
+new AudienceView(
+    runtime,
+    slideContainer,
+    statusElement
+)
 
-new AudienceView(runtime, slideContainer, statusElement)
-
-document.addEventListener('keydown', (event: KeyboardEvent) => {
+// Keyboard navigation
+document.addEventListener('keydown', event => {
     switch (event.key) {
         case 'ArrowRight':
         case 'PageDown':
@@ -52,10 +67,12 @@ document.addEventListener('keydown', (event: KeyboardEvent) => {
             break
 
         case 'Home':
+            event.preventDefault()
             runtime.goTo(0)
             break
 
         case 'End':
+            event.preventDefault()
             runtime.goTo(runtime.totalSlides - 1)
             break
     }
