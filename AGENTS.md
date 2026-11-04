@@ -2,59 +2,62 @@
 
 ## Project purpose
 
-Glimt is a personal learning and experimentation project exploring browser-based presentations built with open web technologies. It uses Marp Core to render Markdown and aims to provide its own presentation runtime and interface, with a particular focus on Presenter View.
+Glimt is a personal learning and experimentation project for **Markdown-first, browser-based presentations** using open web technologies. The author owns the Markdown content independently of the presentation software. Presenter View and a useful two-screen experience are central goals.
 
-The long-term possibility of an open-source alternative to PowerPoint is **not** a requirement for the initial milestones.
-
-## Guiding principles
-
-- Keep the project small, understandable, and enjoyable to develop.
-- Favor TypeScript, Markdown, HTML, CSS, browser standards, and Git.
-- Reuse Marp Core for Markdown rendering; do not reimplement its functionality.
-- Keep rendering, presentation state/runtime, and UI responsibilities separate where useful.
-- Preserve compatibility with ordinary Marp Markdown where practical.
-- Avoid new dependencies, frameworks, abstractions, and premature optimizations unless a concrete need justifies them.
-- Prefer small, reviewable, testable changes over large rewrites.
-- Treat architecture and technology choices not explicitly settled as open decisions.
-
-## Current development scope
-
-Work toward small milestones, starting with rendering existing Marp Markdown through Marp Core and navigating the slides using Glimt's own runtime. Presenter View, cross-window synchronization, advanced transitions, and distribution/build packaging are later milestones, not current requirements unless explicitly requested.
-
-Do not turn future roadmap ideas into present-day defects or implementation tasks.
-
-## Working with the developer
-
-- Communicate explanations and discussions in **Danish**. Keep code, identifiers, API names, and technical terms in English.
-- Explain significant decisions and relevant tradeoffs concisely.
-- Be constructively critical: point out real risks, but distinguish them from optional improvements.
-- Preserve the developer's control over scope and architecture.
-
-### Analysis tasks
-
-When asked to analyze, review, or explain:
-- Read the relevant code before drawing conclusions.
-- Do not modify files, install packages, or run commands that change project state.
-- Cite relevant files and distinguish observed behavior from assumptions.
-- Prioritize findings as **current issue**, **later consideration**, or **not worth changing now**.
-
-### Implementation tasks
-
-When asked to implement:
-- Stay within the stated scope and keep changes minimal.
-- Inspect affected code before editing.
-- Add or adjust focused tests when appropriate.
-- Run relevant existing checks when available, and report what was actually run.
-- Summarize changed files, the reasoning behind changes, and any outstanding limitations.
-- Do not silently refactor unrelated modules or add dependencies.
-
-### Architecture decisions
-
-Before making a substantial architectural change or introducing a framework or major dependency:
-- Present reasonable alternatives and their tradeoffs.
-- Recommend the simplest viable option.
-- Ask for approval before implementation.
+Glimt is **independent of Marp Core**. Marp inspired the project, but its former dependency has been removed. Do not reintroduce it or assume Marp-specific Markdown is a requirement. A future open-source release is possible, not a present requirement.
 
 ## Source of truth
 
-Follow the developer's explicit task instructions and the current repository code. Where a project roadmap or design document is available, use it for context, but distinguish decided requirements from exploratory ideas. If guidance conflicts, surface the conflict rather than guessing.
+- For what currently works, inspect **repository code and tests**; do not assume documentation is up to date.
+- Read `docs/project-foundation.md` (if present) and the relevant architecture/Markdown documentation for agreed direction, scope, and open questions.
+- Follow the developer's explicit task instructions. If code, tests, and documentation disagree, identify the disagreement before acting; do not silently reconcile it.
+- Distinguish **implemented behavior**, **agreed design goals**, and **ideas for later**.
+
+## Current architecture and stack
+
+- **TypeScript**, **Vite**, **npm**, **Vitest**, vanilla HTML/CSS and browser APIs; **WebStorm** is the primary IDE.
+- **`markdown-it`** parses Markdown; an adapter (`MarkdownItRenderer` implementing `SlideRenderer`) renders slide content into HTML. Do not write a general-purpose Markdown parser.
+- **Document Layer** (`parseDocument` in `src/document.ts`) interprets slide boundaries independently of the DOM and renderer. Supported strategies are `separator` (default), `heading` (default H2), and experimental `both`.
+- **PresentationRuntime** manages slide state/navigation without depending on Markdown, DOM, or a server.
+- **AudienceView** updates displayed slides and the slide counter based on runtime state.
+- **`main.ts`** is the composition root connecting document parsing, rendering, runtime, view, and keyboard handling. It is acceptable for a bootstrap module to coordinate these responsibilities.
+- Check actual file locations and APIs before relying on these descriptions; they can change during development.
+
+## Current scope
+
+- **Milestone 0.1** (Markdown → document/slides → HTML → navigation) is functionally achieved as an experimental prototype, not a public release.
+- **Milestone 0.2** is the next focus: a minimal **Presenter View** and synchronization of active-slide state across two browser windows. Clarify ownership of state and acceptance criteria before implementing the design.
+- Speaker notes, rich presenter controls, transitions, fragments, themes, CLI, packaging, offline export, and other roadmap items are **not implemented requirements** unless explicitly requested.
+- Avoid turning roadmap ideas into present-day defects or broad unsolicited work.
+
+## Engineering principles
+
+- Prefer standard Markdown, open browser standards, portability, and minimal mandatory external services.
+- Separate document interpretation, HTML rendering, presentation state, views, and any future server/build components.
+- Make small, understandable, reviewable, testable changes. Avoid unrelated refactoring, speculative abstractions, premature optimization, and new dependencies without a concrete reason.
+- Be mindful of Markdown edge cases (thematic breaks, code blocks, headings and document-wide references). Treat existing behavior and limitations as things to verify, not assumptions to paper over.
+- Do not change architecture or add major dependencies without discussing alternatives and obtaining approval.
+
+## Working with the developer
+
+- Communicate in **Danish**. Keep source code, identifiers, API names, commands, and relevant technical terms in English.
+- Explain significant decisions and tradeoffs concisely. Be constructively critical and prioritize findings as **current issue**, **later consideration**, or **not worth changing now**.
+- Keep the developer in control of architectural decisions, Git commits, and scope.
+
+### Analysis and review tasks
+
+- Read the relevant implementation before making claims.
+- Do **not** edit files, install packages, or execute commands that mutate project state.
+- Cite relevant file paths, and distinguish evidence from assumptions.
+
+### Implementation tasks
+
+- Inspect the affected code, state your intended scope, and then make the smallest necessary changes.
+- Add or update focused tests when appropriate, but **leave test execution to the developer unless explicitly asked**. Do not repeatedly invoke tests in an autonomous loop.
+- Report exact commands the developer can run (for example `npm test` and `npm run build`), and never claim checks passed unless they were actually executed.
+- Summarize modified files, behavior, limitations, and documentation that may need updating.
+- Do not create commits, push branches, or alter unrelated files unless requested.
+
+### Architecture decisions
+
+Before substantial architectural changes, new frameworks, or major dependencies: present viable alternatives, explain tradeoffs, recommend the simplest option, and wait for approval.
