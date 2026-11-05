@@ -1,0 +1,271 @@
+/**
+ * Presenter View — functional integration (0.2.4b).
+ *
+ * Connects the Presenter View layout to PresentationRuntime and rendered slide content.
+ * Displays current/next slide previews, live clock, speaker notes placeholder,
+ * and presentation progress.
+ */
+
+import { PresentationRuntime } from './runtime'
+import type { Slide } from './document'
+import type { SlideRenderer } from './renderer'
+
+// ---------------------------------------------------------------------------
+// Pure calculation functions (testable without DOM)
+// ---------------------------------------------------------------------------
+
+/**
+ * Calculate the progress percentage for a given active slide index.
+ * Returns 0 for empty presentations.
+ */
+export function calculateProgress(activeIndex: number, totalSlides: number): number {
+    if (totalSlides === 0) return 0
+    const currentSlide = activeIndex + 1
+    return (currentSlide / totalSlides) * 100
+}
+
+/**
+ * Format the slide counter text using one-based numbering.
+ */
+export function formatSlideCounter(activeIndex: number, totalSlides: number): string {
+    const currentSlide = activeIndex + 1
+    return `${currentSlide} / ${totalSlides}`
+}
+
+/**
+ * Determine the next slide index, or -1 if at the end of the presentation.
+ */
+export function nextSlideIndex(activeIndex: number, totalSlides: number): number {
+    const next = activeIndex + 1
+    return next < totalSlides ? next : -1
+}
+
+// ---------------------------------------------------------------------------
+// Clock
+// ---------------------------------------------------------------------------
+
+function formatTime(date: Date): string {
+    const hours = String(date.getHours()).padStart(2, '0')
+    const minutes = String(date.getMinutes()).padStart(2, '0')
+    return `${hours}:${minutes}`
+}
+
+function startClock(element: HTMLElement, intervalMs: number = 1000): () => void {
+    element.textContent = formatTime(new Date())
+    const id = setInterval(() => {
+        element.textContent = formatTime(new Date())
+    }, intervalMs)
+    return () => clearInterval(id)
+}
+
+// ---------------------------------------------------------------------------
+// PresenterView
+// ---------------------------------------------------------------------------
+
+export class PresenterView {
+    private readonly root: HTMLElement
+    private readonly currentPreview: HTMLElement
+    private readonly nextPreview: HTMLElement
+    private readonly progressFill: HTMLElement
+    private readonly progressText: HTMLElement
+    private readonly slides: Slide[]
+    private readonly renderer: SlideRenderer
+    private readonly runtime: PresentationRuntime
+    private clearClock: () => void
+    private unsubscribeRuntime: () => void
+    private disposed = false
+
+    constructor(
+        container: HTMLElement,
+        runtime: PresentationRuntime,
+        slides: Slide[],
+        renderer: SlideRenderer
+    ) {
+        this.runtime = runtime
+        this.slides = slides
+        this.renderer = renderer
+
+        this.root = this.buildLayout()
+        container.appendChild(this.root)
+
+        // Cache DOM references
+        this.currentPreview = this.root.querySelector<HTMLElement>('.pv-current-preview')!
+        this.nextPreview = this.root.querySelector<HTMLElement>('.pv-next-preview')!
+        this.progressFill = this.root.querySelector<HTMLElement>('.pv-progress-fill')!
+        this.progressText = this.root.querySelector<HTMLElement>('.pv-progress-text')!
+
+        // Start clock
+        const clockEl = this.root.querySelector<HTMLElement>('#presenter-clock')!
+        this.clearClock = startClock(clockEl)
+
+        // Subscribe to runtime changes
+        this.unsubscribeRuntime = runtime.subscribe(() => {
+            this.updateFromRuntime()
+        })
+
+        // Initial render
+        this.updateFromRuntime()
+    }
+
+    // -----------------------------------------------------------------------
+    // State updates
+    // -----------------------------------------------------------------------
+
+    private updateFromRuntime(): void {
+        if (this.disposed) return
+
+        const activeIndex = this.runtime.activeIndex
+        const totalSlides = this.runtime.totalSlides
+
+        // Update slide previews
+        this.renderSlidePreview(this.currentPreview, activeIndex)
+        this.renderNextSlidePreview(this.nextPreview, activeIndex)
+
+        // Update progress
+        this.updateProgress(activeIndex, totalSlides)
+    }
+
+    private renderSlidePreview(container: HTMLElement, index: number): void {
+        if (index < 0 || index >= this.slides.length) {
+            container.innerHTML = ''
+            return
+        }
+
+        const slide = this.slides[index]
+        const html = this.renderer.render(slide.markdown)
+
+        // Wrap rendered content in a scalable container
+        container.innerHTML = ''
+        const wrapper = document.createElement('div')
+        wrapper.className = 'pv-slide-wrapper'
+        wrapper.innerHTML = `<div class="glimt-slide">${html}</div>`
+        container.appendChild(wrapper)
+
+        // Scale to fit the preview panel
+        this.scaleToFit(container, wrapper)
+    }
+
+    private renderNextSlidePreview(container: HTMLElement, activeIndex: number): void {
+        const nextIndex = nextSlideIndex(activeIndex, this.slides.length)
+
+        if (nextIndex === -1) {
+            // End of presentation placeholder
+            container.innerHTML = ''
+            const placeholder = document.createElement('div')
+            placeholder.className = 'pv-end-placeholder'
+            placeholder.textContent = 'End of Presentation'
+            container.appendChild(placeholder)
+            return
+        }
+
+        this.renderSlidePreview(container, nextIndex)
+    }
+
+    private updateProgress(activeIndex: number, totalSlides: number): void {
+        const progress = calculateProgress(activeIndex, totalSlides)
+        const counter = formatSlideCounter(activeIndex, totalSlides)
+
+        this.progressFill.style.width = `${progress}%`
+        this.progressText.textContent = counter
+        const currentSlide = activeIndex + 1
+        this.progressText.setAttribute('aria-label', `Slide ${currentSlide} of ${totalSlides}`)
+    }
+
+    /**
+     * Scale rendered slide content to fit inside the preview panel while maintaining 16:9 aspect ratio.
+     * Uses CSS transform scale so the original layout is preserved without clipping.
+     */
+    private scaleToFit(container: HTMLElement, content: HTMLElement): void {
+        // Use requestAnimationFrame to ensure the container has been laid out
+        requestAnimationFrame(() => {
+            const containerRect = container.getBoundingClientRect()
+            const contentRect = content.getBoundingClientRect()
+
+            if (contentRect.width === 0 || contentRect.height === 0) return
+
+            const scaleX = containerRect.width / contentRect.width
+            const scaleY = containerRect.height / contentRect.height
+            const scale = Math.min(scaleX, scaleY, 1)
+
+            content.style.transformOrigin = 'top left'
+            content.style.transform = `scale(${scale})`
+        })
+    }
+
+    // -----------------------------------------------------------------------
+    // Layout construction
+    // -----------------------------------------------------------------------
+
+    private buildLayout(): HTMLElement {
+        const wrapper = document.createElement('div')
+        wrapper.id = 'presenter-view'
+
+        wrapper.innerHTML = `
+          <header class="pv-header">
+            <div class="pv-brand">Glimt</div>
+            <div class="pv-controls">
+              <span class="pv-control" aria-label="Overview" title="Overview">⊞</span>
+              <span class="pv-control" aria-label="Minimize" title="Minimize">—</span>
+              <span class="pv-control" aria-label="Maximize" title="Maximize / Restore">□</span>
+              <span class="pv-control pv-control-close" aria-label="Close" title="Close presentation">✕</span>
+              <span class="pv-control pv-control-end" aria-label="End" title="End presentation">⏹</span>
+            </div>
+          </header>
+
+          <section class="pv-previews">
+            <div class="pv-preview">
+              <div class="pv-preview-label">Current Slide</div>
+              <div class="pv-preview-content pv-current-preview"></div>
+            </div>
+            <div class="pv-preview">
+              <div class="pv-preview-label">Next Slide</div>
+              <div class="pv-preview-content pv-next-preview"></div>
+            </div>
+          </section>
+
+          <section class="pv-bottom-panels">
+            <div class="pv-clock-panel">
+              <div id="presenter-clock" class="pv-clock" aria-live="polite">--:--</div>
+              <div class="pv-clock-spacer"></div>
+            </div>
+            <div class="pv-notes-panel">
+              <div class="pv-notes-label">Speaker Notes</div>
+              <div class="pv-notes-content">
+                <p>These are placeholder speaker notes for the current slide.</p>
+                <p>Use this space to add reminders, key points, or talking notes that only the presenter can see.</p>
+                <p>The notes panel supports vertical scrolling for longer content and prioritizes readability at a distance.</p>
+                <p>Speaker note extraction from Markdown is not yet implemented — this is a layout prototype.</p>
+                <p>Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris.</p>
+                <p>Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident.</p>
+                <p>Sunt in culpa qui officia deserunt mollit anim id est laborum. Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium.</p>
+                <p>Nemo enim ipsam voluptatem quia voluptas sit aspernatur aut odit aut fugit, sed quia consequuntur magni dolores eos qui ratione voluptatem sequi nesciunt.</p>
+              </div>
+            </div>
+          </section>
+
+          <footer class="pv-progress">
+            <div class="pv-progress-bar">
+              <div class="pv-progress-fill" style="width: 0%"></div>
+            </div>
+            <div class="pv-progress-text" aria-label="Slide 0 of 0">0 / 0</div>
+          </footer>
+        `
+
+        return wrapper
+    }
+
+    // -----------------------------------------------------------------------
+    // Cleanup
+    // -----------------------------------------------------------------------
+
+    dispose(): void {
+        if (this.disposed) return
+        this.disposed = true
+
+        this.clearClock()
+        this.unsubscribeRuntime()
+        if (this.root.parentNode) {
+            this.root.parentNode.removeChild(this.root)
+        }
+    }
+}

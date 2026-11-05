@@ -1,6 +1,6 @@
 # Architecture
 
-The prototype has a small pipeline: `main.ts` loads one Markdown source, the document layer splits it into slides, the renderer converts each slide to HTML, and the audience view connects the rendered elements to presentation state.
+The prototype has a small pipeline: `main.ts` loads one Markdown source, the document layer splits it into slides, the renderer converts each slide to HTML, and the audience view connects the rendered elements to presentation state. Synchronization between Presenter and Audience tabs is handled by the sync layer (`sync.ts`) using the `BroadcastChannel` transport.
 
 ```mermaid
 flowchart LR
@@ -15,6 +15,12 @@ flowchart LR
     DOM --> Audience["Audience View<br/>audience-view.ts"]
     Runtime -->|slide-change notifications| Audience
     Audience -->|show active slide and update count| DOM
+    Runtime -->|"PresenterSync (role=presenter)"| Sync["Sync Layer<br/>sync.ts"]
+    Sync -->|"BroadcastChannelTransport"| Transport["Transport<br/>transport.ts"]
+    Transport -->|"SyncMessage"| Channel["BroadcastChannel"]
+    Channel -->|"SyncMessage"| Transport2["Transport<br/>transport.ts"]
+    Transport2 -->|"AudienceSync (role=audience)"| Sync2["Sync Layer<br/>sync.ts"]
+    Sync2 -->|state updates| Runtime2["Presentation Runtime<br/>runtime.ts"]
 ```
 
 ## Components
@@ -22,9 +28,160 @@ flowchart LR
 - **Document Layer (`document.ts`)** — Uses `markdown-it` block tokens to identify top-level slide boundaries. `parseDocument` returns slide objects containing an index and the Markdown source for that slide. It does not render slides or manipulate the page DOM.
 - **Markdown renderer adapter (`renderer.ts`)** — `MarkdownItRenderer` converts a slide's Markdown into HTML using `markdown-it`. HTML input is disabled; linkification is enabled. It is separate from the slide-boundary and navigation logic.
 - **Presentation Runtime (`runtime.ts`)** — Stores the current slide index and slide count, bounds-checks navigation, and notifies subscribers when the active index changes. It does not parse Markdown or access the DOM.
+- **Synchronization Protocol (`protocol.ts`)** — Defines message types, type guards, and payload interfaces for synchronization between Presenter and Audience Views without depending on browser or DOM APIs.
+- **BroadcastChannel Transport (`transport.ts`)** — Wraps the browser's `BroadcastChannel` API to send and receive `SyncMessage` objects across tabs and windows. It validates messages via the protocol's type guards, filters by session ID, and manages subscriptions. It is role-agnostic and does not depend on Presenter or Audience View logic.
+- **Sync Layer (`sync.ts`)** — Connects `PresentationRuntime` to `BroadcastChannelTransport` with role-specific behavior. `PresenterSync` broadcasts state changes and responds to requests; `AudienceSync` requests state on join and applies updates. The sync layer does not parse Markdown, access the DOM, or manage navigation.
 - **Audience View (`audience-view.ts`)** — Receives the runtime, slide container, and status element. It shows the active slide, hides the others, and updates the current/total count when notified by the runtime.
-- **Application initialization (`main.ts`)** — Imports `demo3.md` as raw text, configures `parseDocument` with `both` and H2, renders the slide HTML, mounts the elements, creates the runtime and audience view, and maps keyboard events to runtime navigation.
+- **Presenter View (`presenter-view.ts`, `presenter-view.css`)** — Functional Presenter View connected to `PresentationRuntime`. Subscribes to runtime slide changes and updates two slide preview panels (current and next), a live clock, a speaker notes placeholder, and a progress bar with slide counter. Slide previews render actual presentation content using the shared `SlideRenderer` and scale it via CSS transform to fit the preview panels while maintaining 16:9 aspect ratio. At the final slide, the next-slide panel shows an "End of Presentation" placeholder. Exports pure calculation functions (`calculateProgress`, `formatSlideCounter`, `nextSlideIndex`) for unit testing. Accessible via `?role=presenter`.
+- **Application initialization (`main.ts`)** — Imports `demo3.md` as raw text, configures `parseDocument` with `both` and H2, renders the slide HTML, mounts the elements, creates the runtime, and detects the role via query parameter to wire up the correct mode. Roles: `?role=presenter` (Presenter View with keyboard navigation and sync), `?role=audience` (read-only follower with sync), and no parameter (local mode without sync).
 
 The runtime is independent of Markdown parsing and DOM manipulation so navigation state can be handled without knowing the source format or how a view displays slides. In this prototype, `main.ts` connects those responsibilities directly; no separate application framework or presenter view is implemented.
+
+## Synchronization Protocol
+
+Glimt 0.2 introduces a synchronization protocol (`src/protocol.ts`) enabling cross-window communication between a Presenter and one or more Audience Views.
+
+### Roles and Responsibilities
+
+- **Presenter (Authoritative Owner):** Instantiates the browser-independent `PresentationRuntime`, controls navigation state, and broadcasts authoritative state updates.
+- **Audience Views (Followers):** Read-only views that follow presentation state received from the Presenter. Audience Views do not independently modify or advance the presentation.
+
+### Message Types
+
+All messages are typed as a discriminated union (`SyncMessage`) using the `type` field and carry a `sessionId` string to isolate concurrent presentation sessions:
+
+1. **`STATE_REQUEST` (`StateRequestMessage`):**
+   - Sent by an Audience View when mounting or reconnecting to query the current presentation state.
+   - Payload: `{ type: 'STATE_REQUEST', sessionId: string }`
+
+2. **`STATE_UPDATE` (`StateUpdateMessage`):**
+   - Broadcast by the Presenter in response to requests or runtime state transitions.
+   - Payload: `{ type: 'STATE_UPDATE', sessionId: string, state: { activeIndex: number } }`
+
+3. **`PRESENTER_CLOSED` (`PresenterClosedMessage`):**
+   - Broadcast by the Presenter upon controlled shutdown or disconnect.
+   - Payload: `{ type: 'PRESENTER_CLOSED', sessionId: string }`
+
+## BroadcastChannel Transport
+
+The transport layer (`src/transport.ts`) sits between the protocol and the browser, providing a concrete mechanism for sending and receiving `SyncMessage` objects across browser tabs and windows.
+
+### Design
+
+- **`BroadcastChannelTransport`** — A session-scoped transport that wraps the browser's `BroadcastChannel` API. It uses a session-specific channel name (`glimt:{sessionId}`) to isolate concurrent presentation sessions.
+- **`BroadcastChannelProvider`** — A minimal interface (`createChannel(name: string): BroadcastChannel`) that abstracts the channel factory. Production code uses the native `BroadcastChannel` constructor; tests inject a fake implementation.
+- **`channelNameFor(sessionId)`** — A helper that builds the channel name string.
+
+### Responsibilities
+
+The transport is responsible for:
+
+- Sending `SyncMessage` objects to all peers sharing the same session.
+- Validating incoming messages via `isSyncMessage()` from the protocol module.
+- Filtering out messages whose `sessionId` does not match the transport's session.
+- Managing a subscription model (`subscribe` / returned unsubscribe function).
+- Closing the channel and clearing subscribers (`close()`), idempotently.
+
+### What the transport does not do
+
+- It does not know whether it is used by a Presenter or an Audience View.
+- It does not implement heartbeat, reconnect, timeouts, or fallback transports.
+- It does not distribute session IDs via URLs or query parameters.
+- `PRESENTER_CLOSED` is a best-effort notification; the transport does not guarantee delivery.
+
+## Sync Layer
+
+The sync layer (`src/sync.ts`) sits between the runtime (state) and transport (messaging), providing role-specific synchronization behavior.
+
+### PresenterSync
+
+`PresenterSync` connects an authoritative `PresentationRuntime` to a `BroadcastChannelTransport`:
+
+- Subscribes to runtime slide changes and broadcasts `STATE_UPDATE` messages.
+- Responds to `STATE_REQUEST` messages with the current state, including when the Presenter has not navigated yet.
+- Sends `PRESENTER_CLOSED` on disposal (best-effort notification).
+- Keeps synchronization logic outside `PresentationRuntime`.
+- Disposal is idempotent and stops all communication.
+
+### AudienceSync
+
+`AudienceSync` connects a read-only Audience view to a Presenter:
+
+- Requests the current state via `STATE_REQUEST` when joining a session.
+- Applies valid `STATE_UPDATE` messages through the `onStateChange` callback.
+- Ignores invalid indices (negative or non-integer).
+- Preserves the last displayed slide if the Presenter disconnects.
+- Never becomes authoritative — no method to change presentation state.
+- The caller (e.g., `main.ts`) validates indices against the actual slide count before applying them.
+
+### Role Detection
+
+`main.ts` detects the role via query parameter:
+
+- `?role=presenter` — Presenter View with keyboard navigation and sync. Displays the functional Presenter View layout with slide previews, clock, and progress.
+- `?role=audience` — Read-only Audience following the Presenter; keyboard navigation disabled.
+- No role parameter — Legacy local mode: keyboard navigation without sync.
+
+A fixed development session ID (`dev-session`) is used for the prototype. Session ID distribution via URLs or automatic window management is future work.
+
+## Presenter View (Functional)
+
+The Presenter View (`src/presenter-view.ts`, `src/presenter-view.css`) is a functional component connected to `PresentationRuntime`, displaying live slide previews, clock, and presentation progress. Accessible via `?role=presenter`.
+
+### Layout
+
+The layout consists of five sections arranged vertically using CSS Grid:
+
+1. **Header** — Glimt branding on the left, placeholder controls (overview, minimize, maximize/restore, close, end) on the right. Controls are non-interactive placeholders with reduced opacity.
+2. **Slide Previews** — Two equally sized panels side by side: "Current Slide" and "Next Slide". Each renders actual presentation content using the shared `SlideRenderer`. Content is scaled via CSS transform to fit the preview panel while maintaining 16:9 aspect ratio. At the final slide, the next-slide panel shows an "End of Presentation" placeholder.
+3. **Clock and Speaker Notes** — Two adjacent panels below the previews. The clock panel (left, ~1/3 width) shows the current local time in `HH:mm` format at 64px bold typography, positioned toward the top of the panel with reserved space below for future features. The speaker notes panel (right, ~2/3 width) displays placeholder text at 26px with vertical scrolling.
+4. **Progress Bar** — A prominent horizontal progress bar (20px height) with a large numerical slide counter (e.g., `3 / 8`, 24px bold) at the bottom. Progress is calculated as `(activeIndex + 1) / totalSlides * 100` and updates live with navigation. Empty presentations are handled safely.
+
+### Slide Preview Scaling
+
+Slide content is rendered at full presentation size (matching the Audience View's `#slides` dimensions) then scaled down using CSS `transform: scale()` to fit inside the preview panel. This preserves the original layout, typography, and proportions without clipping or distorting content. The scale factor is computed as `min(containerWidth / contentWidth, containerHeight / contentHeight, 1)` via `requestAnimationFrame` after the DOM is laid out.
+
+### Runtime Integration
+
+PresenterView subscribes to `PresentationRuntime` slide-change notifications and updates all visual elements (both previews, progress bar, slide counter) on each change. On `dispose()`, it unsubscribes from the runtime, clears the clock interval, and removes its DOM elements.
+
+### Pure Calculation Functions
+
+Three pure functions are exported for unit testing without DOM dependencies:
+
+- `calculateProgress(activeIndex, totalSlides)` — Returns progress percentage (0–100). Handles empty presentations.
+- `formatSlideCounter(activeIndex, totalSlides)` — Returns one-based slide counter string (e.g., `"3 / 8"`).
+- `nextSlideIndex(activeIndex, totalSlides)` — Returns the next slide index or `-1` at the end.
+
+### Responsive Behavior
+
+The layout uses CSS Grid and Flexbox with three breakpoints:
+
+- **Desktop (>1024px):** Full layout with 64px bold clock and 26px notes.
+- **Laptop (768–1024px):** Reduced clock (48px) and notes (22px) font sizes.
+- **Tablet (<768px):** Slide previews stack vertically, bottom panels stack vertically, reduced font sizes.
+- **Mobile (<480px):** Further reduced typography (36px clock, 18px notes).
+
+### What the Presenter View does not do yet
+
+- It does not parse or display speaker notes from Markdown.
+- It does not implement the header controls (overview, minimize, etc.).
+- It does not manage session state or window lifecycle.
+- It does not implement fullscreen Presentation Mode.
+
+### What the sync layer does not do
+
+- It does not implement heartbeat, reconnect, or automatic Presenter election.
+- It does not manage the final Presenter View UI or speaker notes.
+- It does not distribute session IDs via URLs or query parameters in production.
+
+### Current Scope vs. Future Synchronization
+
+- **Implemented (0.2.1):** Pure TypeScript contract types, discriminated union `SyncMessage`, message factory functions, and runtime type guards (`isSyncMessage`, `isStateUpdateMessage`, etc.). The protocol is completely independent of DOM, browser APIs, or transport layers.
+- **Implemented (0.2.2):** `BroadcastChannelTransport` with session isolation, message validation, subscription management, and resource cleanup. Unit-tested with a fake `BroadcastChannel` implementation.
+- **Implemented (0.2.3):** Sync layer (`PresenterSync` and `AudienceSync`) connecting runtime to transport. Role-based integration in `main.ts` with query parameter detection. Cross-tab synchronization demonstrated with a fixed development session ID. Outgoing message validation in transport rejects mismatched session IDs.
+- **Implemented (0.2.4a):** Presenter View visual prototype with layout tuning (progress bar 20px, counter 24px bold, clock bolded and repositioned, clock panel structured with spacer).
+- **Implemented (0.2.4b):** Functional Presenter View connected to `PresentationRuntime`. Slide previews render actual content via shared `SlideRenderer` and scale via CSS transform. Live progress bar with one-based slide counter. Runtime subscription cleanup on dispose. Pure calculation functions (`calculateProgress`, `formatSlideCounter`, `nextSlideIndex`) for unit testing. The `?role=presenter-view` prototype route was removed; `?role=presenter` now displays the functional Presenter View with keyboard navigation and sync.
+- **Future Work (0.2.x+):** Speaker note extraction from Markdown, header control implementation, inter-window lifecycle management, session ID distribution via URLs, automatic window role detection, fullscreen Presentation Mode, and optional fallback transports for environments where `BroadcastChannel` is unavailable (e.g., some `file://` contexts).
 
 Marp was an early inspiration for Glimt's Markdown-first direction, but it is no longer a dependency. The current implementation uses `markdown-it` for parsing and rendering.
