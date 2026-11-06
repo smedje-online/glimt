@@ -5,7 +5,7 @@ import { PresentationRuntime } from './runtime'
 import { AudienceView } from './audience-view'
 import { PresenterSync, AudienceSync } from './sync'
 import { PresenterView } from './presenter-view'
-import markdown from './demos/demo3.md?raw'
+import markdown from './demos/demo-images.md?raw'
 import './style.css'
 import './presenter-view.css'
 

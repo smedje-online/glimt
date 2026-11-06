@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
+  <rect width="640" height="360" fill="#f0f4f8"/>
+  <circle cx="320" cy="150" r="80" fill="#4a90d9" opacity="0.8"/>
+  <rect x="180" y="200" width="280" height="60" rx="10" fill="#2a7ab0"/>
+  <text x="320" y="235" text-anchor="middle" fill="white" font-family="system-ui, sans-serif" font-size="24" font-weight="bold">SVG Demo</text>
+  <text x="320" y="160" text-anchor="middle" fill="white" font-family="system-ui, sans-serif" font-size="18">Vector Graphic</text>
+</svg>

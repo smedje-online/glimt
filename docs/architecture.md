@@ -139,7 +139,26 @@ The layout consists of five sections arranged vertically using CSS Grid:
 
 ### Slide Preview Scaling
 
-Slide content is rendered at full presentation size (matching the Audience View's `#slides` dimensions) then scaled down using CSS `transform: scale()` to fit inside the preview panel. This preserves the original layout, typography, and proportions without clipping or distorting content. The scale factor is computed as `min(containerWidth / contentWidth, containerHeight / contentHeight, 1)` via `requestAnimationFrame` after the DOM is laid out.
+Slide content is rendered at a fixed logical size (1280×720px, 16:9) then scaled down using CSS `transform: scale()` to fit inside the preview panel. This preserves the original layout, typography, and proportions without clipping or distorting content. The scale factor is computed as `min(containerWidth / slideWidth, containerHeight / slideHeight)` via `requestAnimationFrame` after the DOM is laid out. A `ResizeObserver` watches both preview panels and triggers rescaling on window resize.
+
+### Graphical Content
+
+Both Audience View and Presenter View support standard Markdown image syntax (`![alt](url)`) for common image formats: PNG, JPEG, WebP, and SVG.
+
+- **Image rendering:** The `MarkdownItRenderer` (using `markdown-it`) converts image references to `<img>` tags. Inline HTML is disabled, so SVG must be referenced via Markdown image syntax rather than embedded directly.
+- **CSS constraints:** Images are constrained by `max-width: 100%` and `max-height: 65%` with `object-fit: contain`. This preserves the image's native aspect ratio while preventing it from overflowing the slide's padding area. The 65% height limit leaves room for headings, text, and lists on the same slide.
+- **SVG handling:** SVG images referenced via `![alt](svg-url)` are rendered as `<img>` tags and scale uniformly with the CSS transform applied to slide previews. Vector graphics retain their quality at any scale.
+- **Consistent rendering:** The Presenter View's `.pv-slide-content` uses the same image CSS rules as the Audience View's `.glimt-slide`, ensuring visual consistency between the full-size audience display and the scaled-down presenter previews.
+- **Demo file:** `src/demos/demo-images.md` provides a test presentation covering PNG, JPEG, WebP, SVG, and combined text+image slides.
+
+#### Limitations
+
+- Inline HTML is disabled in the Markdown renderer, so inline SVG (`<svg>...</svg>`) is not supported.
+- No image positioning, floating, or advanced layout controls (e.g., side-by-side images).
+- No Mermaid or other diagram-to-image rendering.
+- No lazy loading or image preload strategies.
+- The fixed logical slide size (1280×720) assumes a 16:9 aspect ratio; configurable aspect ratios are future work.
+- Images are loaded from the same origin or absolute URLs; relative paths in Markdown resolve against the page URL.
 
 ### Runtime Integration
 
@@ -181,7 +200,8 @@ The layout uses CSS Grid and Flexbox with three breakpoints:
 - **Implemented (0.2.2):** `BroadcastChannelTransport` with session isolation, message validation, subscription management, and resource cleanup. Unit-tested with a fake `BroadcastChannel` implementation.
 - **Implemented (0.2.3):** Sync layer (`PresenterSync` and `AudienceSync`) connecting runtime to transport. Role-based integration in `main.ts` with query parameter detection. Cross-tab synchronization demonstrated with a fixed development session ID. Outgoing message validation in transport rejects mismatched session IDs.
 - **Implemented (0.2.4a):** Presenter View visual prototype with layout tuning (progress bar 20px, counter 24px bold, clock bolded and repositioned, clock panel structured with spacer).
-- **Implemented (0.2.4b):** Functional Presenter View connected to `PresentationRuntime`. Slide previews render actual content via shared `SlideRenderer` and scale via CSS transform. Live progress bar with one-based slide counter. Runtime subscription cleanup on dispose. Pure calculation functions (`calculateProgress`, `formatSlideCounter`, `nextSlideIndex`) for unit testing. The `?role=presenter-view` prototype route was removed; `?role=presenter` now displays the functional Presenter View with keyboard navigation and sync.
-- **Future Work (0.2.x+):** Speaker note extraction from Markdown, header control implementation, inter-window lifecycle management, session ID distribution via URLs, automatic window role detection, fullscreen Presentation Mode, and optional fallback transports for environments where `BroadcastChannel` is unavailable (e.g., some `file://` contexts).
+- **Implemented (0.2.4b):** Functional Presenter View connected to `PresentationRuntime`. Slide previews render actual content via shared `SlideRenderer` and scale via CSS transform using a fixed logical size (1280×720px). Live progress bar with one-based slide counter. `ResizeObserver` for automatic rescaling on window resize. Runtime subscription cleanup on dispose. Pure calculation functions (`calculateProgress`, `formatSlideCounter`, `nextSlideIndex`) for unit testing. The `?role=presenter-view` prototype route was removed; `?role=presenter` now displays the functional Presenter View with keyboard navigation and sync.
+- **Implemented (0.2.4c):** Graphical content support verified for PNG, JPEG, WebP, and SVG images via standard Markdown syntax. Consistent image CSS rules (`max-width: 100%`, `max-height: 65%`, `object-fit: contain`) across Audience and Presenter views. Demo file (`src/demos/demo-images.md`) with sample images in `public/`.
+- **Future Work (0.2.x+):** Speaker note extraction from Markdown, header control implementation, inter-window lifecycle management, session ID distribution via URLs, automatic window role detection, fullscreen Presentation Mode, configurable aspect ratios (currently fixed at 16:9), inline SVG support (requires enabling HTML in the Markdown renderer), Mermaid/diagram rendering, and optional fallback transports for environments where `BroadcastChannel` is unavailable (e.g., some `file://` contexts).
 
 Marp was an early inspiration for Glimt's Markdown-first direction, but it is no longer a dependency. The current implementation uses `markdown-it` for parsing and rendering.

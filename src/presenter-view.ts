@@ -73,6 +73,7 @@ export class PresenterView {
     private readonly runtime: PresentationRuntime
     private clearClock: () => void
     private unsubscribeRuntime: () => void
+    private resizeObserver: ResizeObserver | null = null
     private disposed = false
 
     constructor(
@@ -102,6 +103,13 @@ export class PresenterView {
         this.unsubscribeRuntime = runtime.subscribe(() => {
             this.updateFromRuntime()
         })
+
+        // Watch for preview panel size changes and rescale
+        this.resizeObserver = new ResizeObserver(() => {
+            this.rescalePreviews()
+        })
+        this.resizeObserver.observe(this.currentPreview)
+        this.resizeObserver.observe(this.nextPreview)
 
         // Initial render
         this.updateFromRuntime()
@@ -134,15 +142,17 @@ export class PresenterView {
         const slide = this.slides[index]
         const html = this.renderer.render(slide.markdown)
 
-        // Wrap rendered content in a scalable container
+        // Wrap rendered content in a scalable container.
+        // The inner slide is rendered at a fixed logical size (1280x720) matching
+        // the aspect ratio used by the audience view, then scaled to fit the preview.
         container.innerHTML = ''
         const wrapper = document.createElement('div')
         wrapper.className = 'pv-slide-wrapper'
-        wrapper.innerHTML = `<div class="glimt-slide">${html}</div>`
+        wrapper.innerHTML = `<div class="pv-slide-content">${html}</div>`
         container.appendChild(wrapper)
 
         // Scale to fit the preview panel
-        this.scaleToFit(container, wrapper)
+        this.scalePreviewToFit(container)
     }
 
     private renderNextSlidePreview(container: HTMLElement, activeIndex: number): void {
@@ -173,23 +183,36 @@ export class PresenterView {
 
     /**
      * Scale rendered slide content to fit inside the preview panel while maintaining 16:9 aspect ratio.
-     * Uses CSS transform scale so the original layout is preserved without clipping.
+     * The slide is rendered at a fixed logical size (1280×720) then scaled down via CSS transform.
      */
-    private scaleToFit(container: HTMLElement, content: HTMLElement): void {
-        // Use requestAnimationFrame to ensure the container has been laid out
+    private scalePreviewToFit(container: HTMLElement): void {
         requestAnimationFrame(() => {
+            const slideEl = container.querySelector<HTMLElement>('.pv-slide-content')
+            if (!slideEl) return
+
             const containerRect = container.getBoundingClientRect()
-            const contentRect = content.getBoundingClientRect()
+            const slideRect = slideEl.getBoundingClientRect()
 
-            if (contentRect.width === 0 || contentRect.height === 0) return
+            if (slideRect.width === 0 || slideRect.height === 0) return
 
-            const scaleX = containerRect.width / contentRect.width
-            const scaleY = containerRect.height / contentRect.height
-            const scale = Math.min(scaleX, scaleY, 1)
+            const scaleX = containerRect.width / slideRect.width
+            const scaleY = containerRect.height / slideRect.height
+            const scale = Math.min(scaleX, scaleY)
 
-            content.style.transformOrigin = 'top left'
-            content.style.transform = `scale(${scale})`
+            slideEl.style.transformOrigin = 'top left'
+            slideEl.style.transform = `scale(${scale})`
         })
+    }
+
+    /**
+     * Rescale both preview panels when their size changes (e.g. window resize).
+     */
+    private rescalePreviews(): void {
+        if (this.disposed) return
+        const currentWrapper = this.currentPreview.querySelector('.pv-slide-wrapper')
+        const nextWrapper = this.nextPreview.querySelector('.pv-slide-wrapper')
+        if (currentWrapper) this.scalePreviewToFit(this.currentPreview)
+        if (nextWrapper) this.scalePreviewToFit(this.nextPreview)
     }
 
     // -----------------------------------------------------------------------
@@ -264,6 +287,10 @@ export class PresenterView {
 
         this.clearClock()
         this.unsubscribeRuntime()
+        if (this.resizeObserver) {
+            this.resizeObserver.disconnect()
+            this.resizeObserver = null
+        }
         if (this.root.parentNode) {
             this.root.parentNode.removeChild(this.root)
         }

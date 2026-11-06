@@ -109,34 +109,68 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 8px;
+    padding: 0;
     overflow: hidden;
     position: relative;
     background: #2a2a4a;
     border-radius: 6px;
 }
 
-/* Slide wrapper for CSS transform scaling */
+/* Slide wrapper — positions the scalable content within the preview panel */
 .pv-slide-wrapper {
     position: absolute;
-    top: 8px;
-    left: 8px;
-    right: 8px;
-    bottom: 8px;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
     overflow: hidden;
     pointer-events: none;
 }
 
-.pv-slide-wrapper .glimt-slide {
-    width: min(100vw, calc(100dvh * 16 / 9));
-    aspect-ratio: 16 / 9;
+/*
+ * Rendered slide content at a fixed logical size (1280×720 = 16:9).
+ * This matches the aspect ratio and relative typography of the audience view.
+ * The JavaScript scalePreviewToFit() method then scales this element down
+ * to fit the preview panel via CSS transform.
+ */
+.pv-slide-content {
+    width: 1280px;
+    height: 720px;
     background: white;
     color: #202a35;
-    font-size: 2.5cqw;
+    font-family: system-ui, sans-serif;
+    font-size: 36px;
     line-height: 1.35;
     padding: 5%;
     overflow: hidden;
     transform-origin: top left;
+    box-sizing: border-box;
+}
+
+/* Mirror the audience view slide typography at the logical size */
+.pv-slide-content h1 {
+    font-size: 2em;
+    margin: 0 0 0.6em;
+}
+
+.pv-slide-content h2 {
+    font-size: 1.5em;
+    margin: 0 0 0.6em;
+}
+
+.pv-slide-content p {
+    margin: 0 0 0.8em;
+}
+
+.pv-slide-content pre {
+    font-size: 0.65em;
+    overflow: auto;
+}
+
+.pv-slide-content img {
+    max-width: 100%;
+    max-height: 65%;
+    object-fit: contain;
 }
 
 /* End of presentation placeholder */
