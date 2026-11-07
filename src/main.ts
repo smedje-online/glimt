@@ -5,7 +5,8 @@ import { PresentationRuntime } from './runtime'
 import { AudienceView } from './audience-view'
 import { PresenterSync, AudienceSync } from './sync'
 import { PresentationModeCoordinator } from './presentation-mode'
-import markdown from './demos/demo-images.md?raw'
+import { OverflowChecker } from './overflow'
+import markdown from './demos/09-slides-HTTP-API-glimt.md?raw'
 import './style.css'
 import './presenter-view.css'
 
@@ -41,8 +42,7 @@ function detectRole(): Role {
 
 // Parse the Markdown document
 const documentModel = parseDocument(markdown, {
-    slideBreak: 'both',
-    headingLevel: 2
+    slideBreak: 'separator'
 })
 
 // Render slides
@@ -51,7 +51,7 @@ const renderer = new MarkdownItRenderer()
 const slidesHtml = documentModel.slides
     .map(slide => `
     <section class="glimt-slide" hidden>
-      ${renderer.render(slide.markdown)}
+      ${renderer.render(slide.renderedMarkdown)}
     </section>
   `)
     .join('')
@@ -112,6 +112,9 @@ if (role === 'presenter') {
         statusElement
     )
 
+    // Initialize overflow checker for audience mode
+    const overflowChecker = new OverflowChecker()
+
     // Audience: read-only, follows presenter
     const audienceSync = new AudienceSync(DEV_SESSION_ID)
 
@@ -122,8 +125,16 @@ if (role === 'presenter') {
         }
     }
 
+    // Check all slides for overflow after initial render
+    const slidesToCheck = documentModel.slides.map(slide => ({
+        html: renderer.render(slide.renderedMarkdown),
+        index: slide.index
+    }))
+    overflowChecker.checkSlides(slidesToCheck)
+
     // Clean up on page unload
     window.addEventListener('beforeunload', () => {
+        overflowChecker.dispose()
         audienceSync.dispose()
         audienceView.dispose()
     })
@@ -148,14 +159,24 @@ if (role === 'presenter') {
         document.querySelector<HTMLElement>('#status')!
 
     // Initialize Audience View
-    new AudienceView(
+    const audienceView = new AudienceView(
         runtime,
         slideContainer,
         statusElement
     )
 
+    // Initialize overflow checker for local mode
+    const overflowChecker = new OverflowChecker()
+
+    // Check all slides for overflow after initial render
+    const slidesToCheck = documentModel.slides.map(slide => ({
+        html: renderer.render(slide.renderedMarkdown),
+        index: slide.index
+    }))
+    overflowChecker.checkSlides(slidesToCheck)
+
     // Local mode: no sync, keyboard navigation enabled (legacy behavior)
-    document.addEventListener('keydown', event => {
+    const keydownHandler = (event: KeyboardEvent) => {
         switch (event.key) {
             case 'ArrowRight':
             case 'PageDown':
@@ -180,6 +201,14 @@ if (role === 'presenter') {
                 runtime.goTo(runtime.totalSlides - 1)
                 break
         }
+    }
+    document.addEventListener('keydown', keydownHandler)
+
+    // Clean up on page unload
+    window.addEventListener('beforeunload', () => {
+        overflowChecker.dispose()
+        audienceView.dispose()
+        document.removeEventListener('keydown', keydownHandler)
     })
 }
 

@@ -24,6 +24,7 @@ import type { Slide } from './document'
 import type { SlideRenderer } from './renderer'
 import { PresenterView } from './presenter-view'
 import { AudienceView } from './audience-view'
+import { ConsoleOverflowReporter, MultiReporter, OverflowChecker, OverflowResultStore } from './overflow'
 
 // ---------------------------------------------------------------------------
 // Display mode type
@@ -47,6 +48,8 @@ export class PresentationModeCoordinator {
     private audienceView: AudienceView | null = null
     private keydownHandler: ((e: KeyboardEvent) => void) | null = null
     private fullscreenChangeHandler: (() => void) | null = null
+    private overflowChecker: OverflowChecker | null = null
+    private overflowResultStore: OverflowResultStore | null = null
     private disposed = false
     // Monotonically increasing sequence number for fullscreen operations.
     // Each mode transition increments it; stale async fullscreen callbacks
@@ -66,10 +69,19 @@ export class PresentationModeCoordinator {
         this.renderer = renderer
         this.slidesHtml = slidesHtml
 
+        // Initialize overflow result store and wire it with the console reporter
+        this.overflowResultStore = new OverflowResultStore()
+        const consoleReporter = new ConsoleOverflowReporter()
+        const multiReporter = new MultiReporter(consoleReporter, this.overflowResultStore)
+        this.overflowChecker = new OverflowChecker(multiReporter)
+
         // Start in Presenter Mode
         this.mountPresenterView()
         this.attachKeyboardListener()
         this.attachFullscreenChangeListener()
+
+        // Check all slides for overflow after initial render
+        this.checkAllSlidesOverflow()
     }
 
     /**
@@ -101,11 +113,29 @@ export class PresentationModeCoordinator {
     }
 
     /**
+     * Check all slides for overflow.
+     */
+    private async checkAllSlidesOverflow(): Promise<void> {
+        if (this.disposed || !this.overflowChecker) return
+
+        const slidesToCheck = this.slides.map(slide => ({
+            html: this.renderer.render(slide.renderedMarkdown),
+            index: slide.index
+        }))
+        await this.overflowChecker.checkSlides(slidesToCheck)
+    }
+
+    /**
      * Clean up all resources.
      */
     dispose(): void {
         if (this.disposed) return
         this.disposed = true
+
+        this.overflowChecker?.dispose()
+        this.overflowChecker = null
+        this.overflowResultStore?.dispose()
+        this.overflowResultStore = null
 
         this.detachKeyboardListener()
         this.detachFullscreenChangeListener()
@@ -139,7 +169,8 @@ export class PresentationModeCoordinator {
             this.container,
             this.runtime,
             this.slides,
-            this.renderer
+            this.renderer,
+            this.overflowResultStore
         )
     }
 

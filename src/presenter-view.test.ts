@@ -137,8 +137,8 @@ describe('PresenterView scaling', () => {
         document.body.appendChild(container)
 
         slides = [
-            { index: 0, markdown: '# Slide 1' },
-            { index: 1, markdown: '# Slide 2' },
+            { index: 0, markdown: '# Slide 1', renderedMarkdown: '# Slide 1' },
+            { index: 1, markdown: '# Slide 2', renderedMarkdown: '# Slide 2' },
         ]
         renderer = {
             render(md: string): string {

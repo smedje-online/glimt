@@ -37,11 +37,34 @@
     min-height: 44px;
 }
 
+.pv-header-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
 .pv-brand {
     font-size: 20px;
     font-weight: 700;
     color: #ffffff;
     letter-spacing: 0.05em;
+}
+
+.pv-overflow-summary {
+    font-size: 12px;
+    font-weight: 600;
+    color: #888;
+    white-space: nowrap;
+    display: none;
+}
+
+/* Red badge style applied when overflow is detected */
+.pv-overflow-summary.pv-overflow-badge {
+    background: #e74c3c;
+    color: #1a1a1a;
+    font-weight: 700;
+    padding: 3px 10px;
+    border-radius: 10px;
 }
 
 .pv-controls {
@@ -134,8 +157,8 @@
  * to fit the preview panel via CSS transform.
  */
 .pv-slide-content {
-    width: 1280px;
-    height: 720px;
+    width: var(--glimt-slide-width);
+    height: var(--glimt-slide-height);
     background: white;
     color: #202a35;
     font-family: system-ui, sans-serif;
@@ -185,6 +208,34 @@
     color: #555;
     font-size: 14px;
     font-style: italic;
+}
+
+/* ---------------------------------------------------------------------------
+   Overflow warning badge (0.2.8)
+   ------------------------------------------------------------------------ */
+
+.pv-overflow-warning {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    z-index: 10;
+    background: #c0392b;
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 600;
+    font-family: system-ui, -apple-system, sans-serif;
+    padding: 3px 8px;
+    border-radius: 4px;
+    line-height: 1.3;
+    pointer-events: none;
+    white-space: nowrap;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+
+/* Amber style for incomplete measurements — distinguishes "could not check" from overflow */
+.pv-overflow-warning.pv-overflow-incomplete {
+    background: #d48806;
+    color: #1a1a1a;
 }
 
 /* ---------------------------------------------------------------------------

@@ -3,6 +3,10 @@
   font-family: system-ui, sans-serif;
   color: #202a35;
   background: #111827;
+
+  /* Logical slide dimensions — shared with overflow.ts and presenter-view.css */
+  --glimt-slide-width: 1280px;
+  --glimt-slide-height: 720px;
 }
 
 * {
@@ -26,19 +30,30 @@ body,
 }
 
 #slides {
+  /* Fit the container to the available viewport while preserving 16:9 */
   width: min(100vw, calc(100dvh * 16 / 9));
   aspect-ratio: 16 / 9;
-  container-type: inline-size;
   background: white;
   overflow: hidden;
+  position: relative;
 }
 
+/*
+ * Fixed logical slide canvas (1280×720, 16:9).
+ * The AudienceView scales this element via CSS transform to fit the #slides
+ * container, ensuring text, images, and spacing all scale uniformly.
+ */
 .glimt-slide {
-  width: 100%;
-  height: 100%;
+  width: var(--glimt-slide-width);
+  height: var(--glimt-slide-height);
   padding: 5%;
-  font-size: 2.5cqw;
+  font-size: 36px;
   line-height: 1.35;
+  box-sizing: border-box;
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: top left;
 }
 
 .glimt-slide[hidden] {

@@ -74,7 +74,8 @@ Element.prototype.requestFullscreen = function () {
 function createMockSlides(count: number): Slide[] {
     const slides: Slide[] = []
     for (let i = 0; i < count; i++) {
-        slides.push({ index: i, markdown: `# Slide ${i + 1}` })
+        const md = `# Slide ${i + 1}`
+        slides.push({ index: i, markdown: md, renderedMarkdown: md })
     }
     return slides
 }

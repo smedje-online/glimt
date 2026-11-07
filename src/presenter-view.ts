@@ -9,6 +9,7 @@
 import { PresentationRuntime } from './runtime'
 import type { Slide } from './document'
 import type { SlideRenderer } from './renderer'
+import type { OverflowResultStore } from './overflow'
 
 // ---------------------------------------------------------------------------
 // Pure calculation functions (testable without DOM)
@@ -68,11 +69,14 @@ export class PresenterView {
     private readonly nextPreview: HTMLElement
     private readonly progressFill: HTMLElement
     private readonly progressText: HTMLElement
+    private readonly overflowSummary: HTMLElement
     private readonly slides: Slide[]
     private readonly renderer: SlideRenderer
     private readonly runtime: PresentationRuntime
+    private readonly overflowResultStore: OverflowResultStore | null
     private readonly clearClock: () => void
     private readonly unsubscribeRuntime: () => void
+    private unsubscribeOverflow: (() => void) | undefined
     private resizeObserver: ResizeObserver | null = null
     private pendingScaleFrame: number | null = null
     private disposed = false
@@ -81,11 +85,13 @@ export class PresenterView {
         container: HTMLElement,
         runtime: PresentationRuntime,
         slides: Slide[],
-        renderer: SlideRenderer
+        renderer: SlideRenderer,
+        overflowResultStore?: OverflowResultStore | null
     ) {
         this.runtime = runtime
         this.slides = slides
         this.renderer = renderer
+        this.overflowResultStore = overflowResultStore ?? null
 
         this.root = this.buildLayout()
         container.appendChild(this.root)
@@ -95,6 +101,7 @@ export class PresenterView {
         this.nextPreview = this.root.querySelector<HTMLElement>('.pv-next-preview')!
         this.progressFill = this.root.querySelector<HTMLElement>('.pv-progress-fill')!
         this.progressText = this.root.querySelector<HTMLElement>('.pv-progress-text')!
+        this.overflowSummary = this.root.querySelector<HTMLElement>('.pv-overflow-summary')!
 
         // Start clock
         const clockEl = this.root.querySelector<HTMLElement>('#presenter-clock')!
@@ -104,6 +111,14 @@ export class PresenterView {
         this.unsubscribeRuntime = runtime.subscribe(() => {
             this.updateFromRuntime()
         })
+
+        // Subscribe to overflow result updates
+        if (this.overflowResultStore) {
+            this.unsubscribeOverflow = this.overflowResultStore.subscribe(() => {
+                this.updateOverflowWarnings()
+                this.updateOverflowSummary()
+            })
+        }
 
         // Watch for preview panel size changes and rescale
         this.resizeObserver = new ResizeObserver(() => {
@@ -132,6 +147,148 @@ export class PresenterView {
 
         // Update progress
         this.updateProgress(activeIndex, totalSlides)
+
+        // Update overflow warnings
+        this.updateOverflowWarnings()
+        this.updateOverflowSummary()
+    }
+
+    // -----------------------------------------------------------------------
+    // Overflow warnings
+    // -----------------------------------------------------------------------
+
+    /**
+     * Update overflow warning indicators for current and next slide previews.
+     * Called on navigation and when overflow results arrive asynchronously.
+     */
+    private updateOverflowWarnings(): void {
+        if (this.disposed || !this.overflowResultStore) return
+
+        const activeIndex = this.runtime.activeIndex
+        const nextIdx = nextSlideIndex(activeIndex, this.slides.length)
+
+        this.updateOverflowWarningForPreview(this.currentPreview, activeIndex)
+        this.updateOverflowWarningForPreview(this.nextPreview, nextIdx)
+    }
+
+    /**
+     * Update the overflow warning indicator for a single preview panel.
+     */
+    private updateOverflowWarningForPreview(preview: HTMLElement, slideIndex: number): void {
+        // Remove any existing warning
+        const existing = preview.querySelector('.pv-overflow-warning')
+        if (existing) {
+            existing.remove()
+        }
+
+        // If no next slide, nothing to show
+        if (slideIndex < 0) return
+
+        const result = this.overflowResultStore!.getResult(slideIndex)
+
+        // If the slide hasn't been checked yet, do not show a warning
+        if (result === undefined) return
+
+        // If measurement was incomplete, show an incomplete indicator
+        if (result.incomplete) {
+            const warning = document.createElement('div')
+            warning.className = 'pv-overflow-warning pv-overflow-incomplete'
+            warning.textContent = '⚠ Could not check'
+            warning.setAttribute('role', 'alert')
+            warning.setAttribute('aria-label', 'Slide overflow could not be checked')
+            preview.appendChild(warning)
+            return
+        }
+
+        // If no overflow, no warning needed
+        if (!result.hasOverflow) return
+
+        // Build warning indicator
+        const warning = document.createElement('div')
+        warning.className = 'pv-overflow-warning'
+
+        const direction = result.direction ?? 'unknown'
+        let text = ''
+        if (direction === 'both') {
+            text = `⚠ Overflow: ~${Math.round(result.horizontalOverflow)}px H, ~${Math.round(result.verticalOverflow)}px V`
+        } else if (direction === 'horizontal') {
+            text = `⚠ Overflow: ~${Math.round(result.horizontalOverflow)}px H`
+        } else {
+            text = `⚠ Overflow: ~${Math.round(result.verticalOverflow)}px V`
+        }
+
+        warning.textContent = text
+        warning.setAttribute('role', 'alert')
+        warning.setAttribute('aria-label', `Slide has ${direction} overflow`)
+        preview.appendChild(warning)
+    }
+
+    /**
+     * Update the global overflow summary indicator in the header.
+     * Shows a count of all slides with overflow, slides that could not be checked,
+     * or a pending status while measurements are in progress.
+     */
+    private updateOverflowSummary(): void {
+        if (this.disposed || !this.overflowResultStore) return
+
+        const totalSlides = this.slides.length
+        const checked = this.overflowResultStore.getTotalChecked()
+        const overflowCount = this.overflowResultStore.getOverflowCount()
+        const incompleteCount = this.overflowResultStore.getIncompleteCount()
+        const hasPending = this.overflowResultStore.hasPendingResults(totalSlides)
+
+        // Hide if no slides
+        if (totalSlides === 0) {
+            this.overflowSummary.style.display = 'none'
+            return
+        }
+
+        // Show pending status if no slides have been checked yet
+        if (checked === 0) {
+            this.overflowSummary.textContent = 'Checking slides…'
+            this.overflowSummary.style.display = 'block'
+            this.overflowSummary.classList.remove('pv-overflow-badge')
+            return
+        }
+
+        // If all slides checked and no overflow and no incomplete, hide the summary
+        if (!hasPending && overflowCount === 0 && incompleteCount === 0) {
+            this.overflowSummary.style.display = 'none'
+            this.overflowSummary.classList.remove('pv-overflow-badge')
+            return
+        }
+
+        // Build summary text from available information
+        let parts: string[] = []
+
+        if (overflowCount > 0) {
+            const word = overflowCount === 1 ? 'slide' : 'slides'
+            parts.push(`${overflowCount} ${word} with overflow`)
+        }
+
+        if (incompleteCount > 0) {
+            const word = incompleteCount === 1 ? 'slide' : 'slides'
+            parts.push(`${incompleteCount} ${word} incomplete`)
+        }
+
+        // No overflow yet, but still checking — show pending status without a warning
+        if (parts.length === 0 && hasPending) {
+            this.overflowSummary.textContent = 'Checking slides…'
+            this.overflowSummary.style.display = 'block'
+            this.overflowSummary.classList.remove('pv-overflow-badge')
+            return
+        }
+
+        let text = parts.join(', ')
+
+        // Add pending indicator if checking is still in progress
+        if (hasPending) {
+            text += ' …'
+        }
+
+        this.overflowSummary.textContent = text
+        this.overflowSummary.style.display = 'block'
+        this.overflowSummary.classList.add('pv-overflow-badge')
     }
 
     private renderSlidePreview(container: HTMLElement, index: number): void {
@@ -141,7 +298,7 @@ export class PresenterView {
         }
 
         const slide = this.slides[index]
-        const html = this.renderer.render(slide.markdown)
+        const html = this.renderer.render(slide.renderedMarkdown)
 
         // Wrap rendered content in a scalable container.
         // The inner slide is rendered at a fixed logical size (1280x720) matching
@@ -272,7 +429,10 @@ export class PresenterView {
 
         wrapper.innerHTML = `
           <header class="pv-header">
-            <div class="pv-brand">Glimt</div>
+            <div class="pv-header-left">
+              <div class="pv-brand">Glimt</div>
+              <div class="pv-overflow-summary" style="display:none"></div>
+            </div>
             <div class="pv-controls">
               <span class="pv-control" aria-label="Overview" title="Overview">⊞</span>
               <span class="pv-control" aria-label="Minimize" title="Minimize">—</span>
@@ -334,6 +494,9 @@ export class PresenterView {
 
         this.clearClock()
         this.unsubscribeRuntime()
+        if (this.unsubscribeOverflow) {
+            this.unsubscribeOverflow()
+        }
         if (this.resizeObserver) {
             this.resizeObserver.disconnect()
             this.resizeObserver = null
