@@ -1,0 +1,365 @@
+/**
+ * Presentation Mode coordinator (0.2.4d).
+ *
+ * Manages switching between Presenter View and full-screen Presentation Mode
+ * within a single Presenter window. Reuses the existing AudienceView for
+ * Presentation Mode display.
+ *
+ * Responsibilities:
+ * - Toggle between presenter and presentation display modes.
+ * - Manage keyboard shortcuts (F to toggle, Escape to return).
+ * - Request and exit fullscreen in Presentation Mode.
+ * - Ensure only one local view is mounted at a time.
+ * - Keep the authoritative runtime and PresenterSync alive during switches.
+ * - Handle fullscreenchange events (e.g., user exits fullscreen via browser).
+ *
+ * Does NOT:
+ * - Create a second runtime.
+ * - Create additional BroadcastChannel connections.
+ * - Move view-switching responsibility into PresentationRuntime.
+ */
+
+import { PresentationRuntime } from './runtime'
+import type { Slide } from './document'
+import type { SlideRenderer } from './renderer'
+import { PresenterView } from './presenter-view'
+import { AudienceView } from './audience-view'
+
+// ---------------------------------------------------------------------------
+// Display mode type
+// ---------------------------------------------------------------------------
+
+export type DisplayMode = 'presenter' | 'presentation'
+
+// ---------------------------------------------------------------------------
+// PresentationModeCoordinator
+// ---------------------------------------------------------------------------
+
+export class PresentationModeCoordinator {
+    private readonly container: HTMLElement
+    private readonly runtime: PresentationRuntime
+    private readonly slides: Slide[]
+    private readonly renderer: SlideRenderer
+    private readonly slidesHtml: string
+
+    private currentMode: DisplayMode = 'presenter'
+    private presenterView: PresenterView | null = null
+    private audienceView: AudienceView | null = null
+    private keydownHandler: ((e: KeyboardEvent) => void) | null = null
+    private fullscreenChangeHandler: (() => void) | null = null
+    private disposed = false
+    // Monotonically increasing sequence number for fullscreen operations.
+    // Each mode transition increments it; stale async fullscreen callbacks
+    // compare their captured sequence number and become no-ops if it changed.
+    private fullscreenSeq = 0
+
+    constructor(
+        container: HTMLElement,
+        runtime: PresentationRuntime,
+        slides: Slide[],
+        renderer: SlideRenderer,
+        slidesHtml: string
+    ) {
+        this.container = container
+        this.runtime = runtime
+        this.slides = slides
+        this.renderer = renderer
+        this.slidesHtml = slidesHtml
+
+        // Start in Presenter Mode
+        this.mountPresenterView()
+        this.attachKeyboardListener()
+        this.attachFullscreenChangeListener()
+    }
+
+    /**
+     * Get the current display mode.
+     */
+    get mode(): DisplayMode {
+        return this.currentMode
+    }
+
+    /**
+     * Toggle between Presenter Mode and Presentation Mode.
+     */
+    toggle(): void {
+        if (this.currentMode === 'presenter') {
+            this.enterPresentationMode()
+        } else {
+            this.enterPresenterMode()
+        }
+    }
+
+    /**
+     * Return to Presenter Mode from Presentation Mode.
+     * No-op if already in Presenter Mode.
+     */
+    returnToPresenter(): void {
+        if (this.currentMode === 'presentation') {
+            this.enterPresenterMode()
+        }
+    }
+
+    /**
+     * Clean up all resources.
+     */
+    dispose(): void {
+        if (this.disposed) return
+        this.disposed = true
+
+        this.detachKeyboardListener()
+        this.detachFullscreenChangeListener()
+
+        // Exit fullscreen only if Glimt owns it — don't interfere with
+        // unrelated fullscreen elements (e.g., a video the user is watching).
+        // Check before unmounting, since unmounting removes the element from
+        // the container and the containment check would fail.
+        const fsElement = document.fullscreenElement
+        const glimtOwnsFullscreen = fsElement !== null &&
+            this.container.contains(fsElement)
+
+        this.unmountCurrentView()
+
+        if (glimtOwnsFullscreen) {
+            document.exitFullscreen().catch(() => {
+                // Ignore errors during cleanup
+            })
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // View mounting and unmounting
+    // -----------------------------------------------------------------------
+
+    private mountPresenterView(): void {
+        // Clear container
+        this.container.innerHTML = ''
+
+        this.presenterView = new PresenterView(
+            this.container,
+            this.runtime,
+            this.slides,
+            this.renderer
+        )
+    }
+
+    private mountPresentationView(): void {
+        // Clear container and build presentation DOM
+        this.container.innerHTML = `
+      <main id="presentation">
+        <div id="slides">
+          ${this.slidesHtml}
+        </div>
+      </main>
+      <div id="status"></div>
+    `
+
+        const slideContainer =
+            document.querySelector<HTMLElement>('#slides')!
+        const statusElement =
+            document.querySelector<HTMLElement>('#status')!
+
+        this.audienceView = new AudienceView(
+            this.runtime,
+            slideContainer,
+            statusElement
+        )
+    }
+
+    private unmountCurrentView(): void {
+        if (this.presenterView) {
+            this.presenterView.dispose()
+            this.presenterView = null
+        }
+        if (this.audienceView) {
+            this.audienceView.dispose()
+            this.audienceView = null
+        }
+        this.container.innerHTML = ''
+    }
+
+    // -----------------------------------------------------------------------
+    // Mode transitions
+    // -----------------------------------------------------------------------
+
+    private enterPresentationMode(): void {
+        if (this.disposed) return
+
+        // Increment sequence so any stale async fullscreen operation from a
+        // previous transition becomes a no-op.
+        this.fullscreenSeq++
+
+        // Unmount presenter view
+        if (this.presenterView) {
+            this.presenterView.dispose()
+            this.presenterView = null
+        }
+
+        // Mount presentation view
+        this.mountPresentationView()
+        this.currentMode = 'presentation'
+
+        // Request fullscreen (async — rejection is handled gracefully)
+        this.requestFullscreen()
+    }
+
+    private enterPresenterMode(): void {
+        if (this.disposed) return
+
+        // Increment sequence so any stale async fullscreen operation becomes
+        // a no-op.
+        this.fullscreenSeq++
+
+        // Exit fullscreen if Glimt owns it — check if the fullscreen element
+        // is a descendant of our container (i.e., Glimt requested fullscreen)
+        const fsElement = document.fullscreenElement
+        const glimtOwnsFullscreen = fsElement !== null &&
+            this.container.contains(fsElement)
+
+        if (glimtOwnsFullscreen) {
+            document.exitFullscreen().catch(() => {
+                // Ignore errors during mode switch
+            })
+        }
+
+        // Unmount presentation view
+        if (this.audienceView) {
+            this.audienceView.dispose()
+            this.audienceView = null
+        }
+
+        // Mount presenter view
+        this.mountPresenterView()
+        this.currentMode = 'presenter'
+
+        // Force layout recalculation so slide previews are correctly scaled
+        // immediately after returning from fullscreen, without requiring
+        // additional slide navigation.
+        if (this.presenterView) {
+            this.presenterView.refreshLayout()
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Fullscreen
+    // ---------------------------------------------------------------------------
+
+    private requestFullscreen(): void {
+        if (this.disposed) return
+
+        // Capture the current sequence number for stale-checking
+        const seq = this.fullscreenSeq
+
+        // Capture the element being put into fullscreen so the .finally()
+        // callback can identify it even after it has been removed from the DOM.
+        const element = document.getElementById('presentation') ?? this.container
+
+        if (element.requestFullscreen) {
+            element.requestFullscreen().catch(() => {
+                // Fullscreen request was rejected (e.g., not triggered by
+                // user gesture). Presentation Mode still works without fullscreen.
+            }).finally(() => {
+                // If the sequence changed while the request was pending,
+                // another mode transition occurred. The browser may now be in
+                // fullscreen while the app has returned to Presenter Mode.
+                // Reconcile by exiting fullscreen if the fullscreen element
+                // is the one we requested (even if it was removed from the DOM).
+                if (seq !== this.fullscreenSeq) {
+                    if (this.currentMode !== 'presentation' &&
+                        document.fullscreenElement === element) {
+                        document.exitFullscreen().catch(() => {
+                            // Ignore errors during reconciliation
+                        })
+                    }
+                }
+            })
+        }
+    }
+
+    private attachFullscreenChangeListener(): void {
+        this.fullscreenChangeHandler = () => {
+            if (this.disposed) return
+
+            // If the user exits fullscreen via the browser while in
+            // Presentation Mode, switch back to Presenter Mode.
+            // The transition guard in enterPresenterMode prevents reentrant calls.
+            if (this.currentMode === 'presentation' && !document.fullscreenElement) {
+                this.enterPresenterMode()
+            }
+        }
+        document.addEventListener('fullscreenchange', this.fullscreenChangeHandler)
+    }
+
+    private detachFullscreenChangeListener(): void {
+        if (this.fullscreenChangeHandler) {
+            document.removeEventListener('fullscreenchange', this.fullscreenChangeHandler)
+            this.fullscreenChangeHandler = null
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Keyboard handling
+    // -----------------------------------------------------------------------
+
+    private attachKeyboardListener(): void {
+        this.keydownHandler = (event: KeyboardEvent) => {
+            if (this.disposed) return
+
+            // Ignore shortcuts when typing in an editable input or text field
+            const target = event.target
+            if (target instanceof HTMLElement) {
+                const tagName = target.tagName.toLowerCase()
+                if (tagName === 'input' || tagName === 'textarea' || target.isContentEditable) {
+                    return
+                }
+            }
+
+            switch (event.key) {
+                case 'f':
+                case 'F':
+                    event.preventDefault()
+                    this.toggle()
+                    break
+
+                case 'Escape':
+                    if (this.currentMode === 'presentation') {
+                        event.preventDefault()
+                        this.enterPresenterMode()
+                    }
+                    break
+
+                // Navigation keys — work in both modes
+                case 'ArrowRight':
+                case 'PageDown':
+                case ' ':
+                    event.preventDefault()
+                    this.runtime.next()
+                    break
+
+                case 'ArrowLeft':
+                case 'PageUp':
+                    event.preventDefault()
+                    this.runtime.previous()
+                    break
+
+                case 'Home':
+                    event.preventDefault()
+                    this.runtime.goTo(0)
+                    break
+
+                case 'End':
+                    event.preventDefault()
+                    this.runtime.goTo(this.runtime.totalSlides - 1)
+                    break
+            }
+        }
+        document.addEventListener('keydown', this.keydownHandler)
+    }
+
+    private detachKeyboardListener(): void {
+        if (this.keydownHandler) {
+            document.removeEventListener('keydown', this.keydownHandler)
+            this.keydownHandler = null
+        }
+    }
+}

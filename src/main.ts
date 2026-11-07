@@ -4,7 +4,7 @@ import { MarkdownItRenderer } from './renderer'
 import { PresentationRuntime } from './runtime'
 import { AudienceView } from './audience-view'
 import { PresenterSync, AudienceSync } from './sync'
-import { PresenterView } from './presenter-view'
+import { PresentationModeCoordinator } from './presentation-mode'
 import markdown from './demos/demo-images.md?raw'
 import './style.css'
 import './presenter-view.css'
@@ -70,44 +70,22 @@ const runtime = new PresentationRuntime(
 )
 
 if (role === 'presenter') {
-    // Presenter: render PresenterView with runtime, slides, and renderer
-    const presenterView = new PresenterView(app, runtime, documentModel.slides, renderer)
-
     // Presenter sync — broadcasts state changes and responds to audience requests
     const presenterSync = new PresenterSync(runtime, DEV_SESSION_ID)
+
+    // Presentation mode coordinator handles view switching, keyboard, and fullscreen
+    const coordinator = new PresentationModeCoordinator(
+        app,
+        runtime,
+        documentModel.slides,
+        renderer,
+        slidesHtml
+    )
 
     // Clean up on page unload
     window.addEventListener('beforeunload', () => {
         presenterSync.dispose()
-        presenterView.dispose()
-    })
-
-    // Keyboard navigation
-    document.addEventListener('keydown', event => {
-        switch (event.key) {
-            case 'ArrowRight':
-            case 'PageDown':
-            case ' ':
-                event.preventDefault()
-                runtime.next()
-                break
-
-            case 'ArrowLeft':
-            case 'PageUp':
-                event.preventDefault()
-                runtime.previous()
-                break
-
-            case 'Home':
-                event.preventDefault()
-                runtime.goTo(0)
-                break
-
-            case 'End':
-                event.preventDefault()
-                runtime.goTo(runtime.totalSlides - 1)
-                break
-        }
+        coordinator.dispose()
     })
 
 } else if (role === 'audience') {

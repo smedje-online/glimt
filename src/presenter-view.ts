@@ -71,9 +71,10 @@ export class PresenterView {
     private readonly slides: Slide[]
     private readonly renderer: SlideRenderer
     private readonly runtime: PresentationRuntime
-    private clearClock: () => void
-    private unsubscribeRuntime: () => void
+    private readonly clearClock: () => void
+    private readonly unsubscribeRuntime: () => void
     private resizeObserver: ResizeObserver | null = null
+    private pendingScaleFrame: number | null = null
     private disposed = false
 
     constructor(
@@ -151,8 +152,9 @@ export class PresenterView {
         wrapper.innerHTML = `<div class="pv-slide-content">${html}</div>`
         container.appendChild(wrapper)
 
-        // Scale to fit the preview panel
-        this.scalePreviewToFit(container)
+        // Scale to fit the preview panel — schedule a coalesced rAF
+        // that will scale both previews together.
+        this.scheduleScalePreviews()
     }
 
     private renderNextSlidePreview(container: HTMLElement, activeIndex: number): void {
@@ -182,37 +184,82 @@ export class PresenterView {
     }
 
     /**
-     * Scale rendered slide content to fit inside the preview panel while maintaining 16:9 aspect ratio.
-     * The slide is rendered at a fixed logical size (1280×720) then scaled down via CSS transform.
+     * Schedule a single coalesced layout update that rescales both preview panels together.
+     * Repeated calls cancel the pending frame and schedule a new one, ensuring only one
+     * rAF callback fires.
      */
-    private scalePreviewToFit(container: HTMLElement): void {
-        requestAnimationFrame(() => {
-            const slideEl = container.querySelector<HTMLElement>('.pv-slide-content')
-            if (!slideEl) return
+    private scheduleScalePreviews(): void {
+        // Cancel any pending frame to coalesce repeated calls into one
+        if (this.pendingScaleFrame !== null) {
+            cancelAnimationFrame(this.pendingScaleFrame)
+            this.pendingScaleFrame = null
+        }
 
-            const containerRect = container.getBoundingClientRect()
-            const slideRect = slideEl.getBoundingClientRect()
-
-            if (slideRect.width === 0 || slideRect.height === 0) return
-
-            const scaleX = containerRect.width / slideRect.width
-            const scaleY = containerRect.height / slideRect.height
-            const scale = Math.min(scaleX, scaleY)
-
-            slideEl.style.transformOrigin = 'top left'
-            slideEl.style.transform = `scale(${scale})`
+        this.pendingScaleFrame = requestAnimationFrame(() => {
+            if (this.disposed) return
+            this.pendingScaleFrame = null
+            this.applyScaleToPreviews()
         })
     }
 
     /**
+     * Apply scaling to both preview panels using offset dimensions (not getBoundingClientRect)
+     * so that CSS transforms are not included in the measurement.
+     * This makes scaling idempotent: repeated calls with unchanged container dimensions
+     * produce the same scale value.
+     */
+    private applyScaleToPreviews(): void {
+        if (this.disposed) return
+        this.scalePreviewPanel(this.currentPreview)
+        this.scalePreviewPanel(this.nextPreview)
+    }
+
+    /**
+     * Scale a single preview panel's slide content to fit the panel.
+     * Uses offsetWidth/offsetHeight which reflect the element's layout dimensions
+     * without CSS transforms, ensuring idempotent scaling.
+     */
+    private scalePreviewPanel(container: HTMLElement): void {
+        const slideEl = container.querySelector<HTMLElement>('.pv-slide-content')
+        if (!slideEl) return
+
+        // Use offset dimensions which exclude CSS transforms, unlike getBoundingClientRect()
+        const containerWidth = container.offsetWidth
+        const containerHeight = container.offsetHeight
+        const slideWidth = slideEl.offsetWidth
+        const slideHeight = slideEl.offsetHeight
+
+        if (slideWidth === 0 || slideHeight === 0) return
+
+        const scaleX = containerWidth / slideWidth
+        const scaleY = containerHeight / slideHeight
+        const scale = Math.min(scaleX, scaleY)
+
+        slideEl.style.transformOrigin = 'top left'
+        slideEl.style.transform = `scale(${scale})`
+    }
+
+    /**
      * Rescale both preview panels when their size changes (e.g. window resize).
+     * Schedules a single coalesced rAF that handles both previews together.
      */
     private rescalePreviews(): void {
         if (this.disposed) return
         const currentWrapper = this.currentPreview.querySelector('.pv-slide-wrapper')
         const nextWrapper = this.nextPreview.querySelector('.pv-slide-wrapper')
-        if (currentWrapper) this.scalePreviewToFit(this.currentPreview)
-        if (nextWrapper) this.scalePreviewToFit(this.nextPreview)
+        if (currentWrapper || nextWrapper) {
+            this.scheduleScalePreviews()
+        }
+    }
+
+    /**
+     * Public method to force a layout recalculation of both preview panels.
+     * Used by the PresentationModeCoordinator after returning from fullscreen
+     * to ensure slide previews are correctly scaled immediately.
+     */
+    refreshLayout(): void {
+        if (this.disposed) return
+        this.rescalePreviews()
     }
 
     // -----------------------------------------------------------------------
@@ -268,7 +315,7 @@ export class PresenterView {
 
           <footer class="pv-progress">
             <div class="pv-progress-bar">
-              <div class="pv-progress-fill" style="width: 0%"></div>
+              <div class="pv-progress-fill" style="width: 0"></div>
             </div>
             <div class="pv-progress-text" aria-label="Slide 0 of 0">0 / 0</div>
           </footer>
@@ -290,6 +337,10 @@ export class PresenterView {
         if (this.resizeObserver) {
             this.resizeObserver.disconnect()
             this.resizeObserver = null
+        }
+        if (this.pendingScaleFrame !== null) {
+            cancelAnimationFrame(this.pendingScaleFrame)
+            this.pendingScaleFrame = null
         }
         if (this.root.parentNode) {
             this.root.parentNode.removeChild(this.root)

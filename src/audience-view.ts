@@ -5,6 +5,8 @@ export class AudienceView {
     private readonly runtime: PresentationRuntime
     private readonly slides: HTMLElement[]
     private readonly status: HTMLElement
+    private readonly unsubscribeRuntime: () => void
+    private disposed = false
 
     constructor(
         runtime: PresentationRuntime,
@@ -26,8 +28,10 @@ export class AudienceView {
 
         this.render(runtime.activeIndex)
 
-        runtime.subscribe(index => {
-            this.render(index)
+        this.unsubscribeRuntime = runtime.subscribe(index => {
+            if (!this.disposed) {
+                this.render(index)
+            }
         })
     }
 
@@ -41,5 +45,14 @@ export class AudienceView {
 
         this.status.textContent =
             `${this.runtime.currentSlide} / ${this.runtime.totalSlides}`
+    }
+
+    /**
+     * Dispose the view, unsubscribing from the runtime and releasing references.
+     */
+    dispose(): void {
+        if (this.disposed) return
+        this.disposed = true
+        this.unsubscribeRuntime()
     }
 }
