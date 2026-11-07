@@ -580,3 +580,396 @@ describe('PresenterSync + AudienceSync integration', () => {
         audience.dispose()
     })
 })
+
+// ---------------------------------------------------------------------------
+// Lifecycle Tests
+// ---------------------------------------------------------------------------
+
+describe('Lifecycle: Audience joining', () => {
+    const sessionId = 'lifecycle-join'
+
+    beforeEach(() => {
+        FakeBroadcastChannel.reset()
+    })
+
+    it('audience joining after presenter navigation receives current slide', async () => {
+        const provider = fakeProvider()
+        const runtime = new PresentationRuntime(5)
+        runtime.goTo(3) // Presenter navigates before audience joins
+        const presenter = new PresenterSync(runtime, sessionId, provider)
+
+        // Audience joins after presenter has navigated
+        const audience = new AudienceSync(sessionId, provider)
+        const indices: number[] = []
+        audience.onStateChange = index => indices.push(index)
+
+        await waitForMicrotask()
+
+        // Audience should receive slide 3, not slide 0
+        expect(indices).toHaveLength(1)
+        expect(indices[0]).toBe(3)
+
+        // Audience should continue receiving subsequent updates
+        runtime.next() // Slide 4
+        await waitForMicrotask()
+        expect(indices).toContain(4)
+
+        presenter.dispose()
+        audience.dispose()
+    })
+
+    it('audience receives initial state even at slide 0', async () => {
+        const provider = fakeProvider()
+        const runtime = new PresentationRuntime(5)
+        // Presenter stays at slide 0
+        const presenter = new PresenterSync(runtime, sessionId, provider)
+
+        const audience = new AudienceSync(sessionId, provider)
+        const indices: number[] = []
+        audience.onStateChange = index => indices.push(index)
+
+        await waitForMicrotask()
+
+        expect(indices).toHaveLength(1)
+        expect(indices[0]).toBe(0)
+
+        presenter.dispose()
+        audience.dispose()
+    })
+})
+
+describe('Lifecycle: Audience reload', () => {
+    const sessionId = 'lifecycle-reload'
+
+    beforeEach(() => {
+        FakeBroadcastChannel.reset()
+    })
+
+    it('audience dispose-and-recreate re-synchronizes correctly', async () => {
+        const provider = fakeProvider()
+        const runtime = new PresentationRuntime(5)
+        runtime.goTo(2)
+        const presenter = new PresenterSync(runtime, sessionId, provider)
+
+        // First audience instance
+        const audience1 = new AudienceSync(sessionId, provider)
+        const indices1: number[] = []
+        audience1.onStateChange = index => indices1.push(index)
+        await waitForMicrotask()
+        expect(indices1[0]).toBe(2)
+
+        // Simulate reload: dispose the old audience
+        audience1.dispose()
+
+        // Navigate presenter while audience is "reloading"
+        runtime.goTo(4)
+
+        // Create a new audience instance (simulates reconnected tab)
+        const audience2 = new AudienceSync(sessionId, provider)
+        const indices2: number[] = []
+        audience2.onStateChange = index => indices2.push(index)
+        await waitForMicrotask()
+
+        // New audience should receive the current state (slide 4)
+        expect(indices2).toHaveLength(1)
+        expect(indices2[0]).toBe(4)
+
+        // Old audience should not receive further updates
+        runtime.next()
+        await waitForMicrotask()
+        expect(indices1).toHaveLength(1) // Still only the initial state
+
+        presenter.dispose()
+        audience2.dispose()
+    })
+
+    it('reloaded audience does not receive duplicate subscriptions', async () => {
+        const provider = fakeProvider()
+        const runtime = new PresentationRuntime(5)
+        const presenter = new PresenterSync(runtime, sessionId, provider)
+
+        // Create and dispose an audience
+        const audience1 = new AudienceSync(sessionId, provider)
+        audience1.onStateChange = () => {}
+        await waitForMicrotask()
+        audience1.dispose()
+
+        // Create a replacement audience
+        const audience2 = new AudienceSync(sessionId, provider)
+        const indices: number[] = []
+        audience2.onStateChange = index => indices.push(index)
+        await waitForMicrotask()
+
+        // Navigate — should receive exactly one update
+        runtime.next()
+        expect(indices.filter(i => i === 1)).toHaveLength(1)
+
+        presenter.dispose()
+        audience2.dispose()
+    })
+})
+
+describe('Lifecycle: Multiple Audience Views', () => {
+    const sessionId = 'lifecycle-multi'
+
+    beforeEach(() => {
+        FakeBroadcastChannel.reset()
+    })
+
+    it('closing one audience does not affect others', async () => {
+        const provider = fakeProvider()
+        const runtime = new PresentationRuntime(5)
+        const presenter = new PresenterSync(runtime, sessionId, provider)
+
+        const audience1 = new AudienceSync(sessionId, provider)
+        const audience2 = new AudienceSync(sessionId, provider)
+
+        const indices1: number[] = []
+        const indices2: number[] = []
+        audience1.onStateChange = index => indices1.push(index)
+        audience2.onStateChange = index => indices2.push(index)
+
+        await waitForMicrotask()
+
+        // Both should have received initial state
+        expect(indices1[0]).toBe(0)
+        expect(indices2[0]).toBe(0)
+
+        // Close audience1
+        audience1.dispose()
+
+        // Navigate presenter
+        runtime.next()
+        await waitForMicrotask()
+
+        // Audience2 should still receive updates
+        expect(indices2).toContain(1)
+        // Audience1 should not receive further updates
+        expect(indices1.filter(i => i === 1)).toHaveLength(0)
+
+        presenter.dispose()
+        audience2.dispose()
+    })
+
+    it('multiple audiences can join at different times', async () => {
+        const provider = fakeProvider()
+        const runtime = new PresentationRuntime(5)
+        runtime.goTo(1)
+        const presenter = new PresenterSync(runtime, sessionId, provider)
+
+        // First audience joins
+        const audience1 = new AudienceSync(sessionId, provider)
+        const indices1: number[] = []
+        audience1.onStateChange = index => indices1.push(index)
+        await waitForMicrotask()
+        expect(indices1[0]).toBe(1)
+
+        // Presenter navigates
+        runtime.goTo(3)
+
+        // Second audience joins later
+        const audience2 = new AudienceSync(sessionId, provider)
+        const indices2: number[] = []
+        audience2.onStateChange = index => indices2.push(index)
+        await waitForMicrotask()
+        expect(indices2[0]).toBe(3)
+
+        // Both continue receiving updates
+        runtime.next()
+        await waitForMicrotask()
+        expect(indices1).toContain(4)
+        expect(indices2).toContain(4)
+
+        presenter.dispose()
+        audience1.dispose()
+        audience2.dispose()
+    })
+})
+
+describe('Lifecycle: Presenter disposal', () => {
+    const sessionId = 'lifecycle-presenter-dispose'
+
+    beforeEach(() => {
+        FakeBroadcastChannel.reset()
+    })
+
+    it('audience retains last slide after presenter disposal', async () => {
+        const provider = fakeProvider()
+        const runtime = new PresentationRuntime(5)
+        runtime.goTo(3)
+        const presenter = new PresenterSync(runtime, sessionId, provider)
+
+        const audience = new AudienceSync(sessionId, provider)
+        await waitForMicrotask()
+        expect(audience.activeIndex).toBe(3)
+
+        presenter.dispose()
+
+        // Audience should still remember slide 3
+        expect(audience.activeIndex).toBe(3)
+
+        audience.dispose()
+    })
+
+    it('audience does not crash when presenter disposes', async () => {
+        const provider = fakeProvider()
+        const runtime = new PresentationRuntime(5)
+        runtime.goTo(2)
+        const presenter = new PresenterSync(runtime, sessionId, provider)
+
+        const audience = new AudienceSync(sessionId, provider)
+        const indices: number[] = []
+        audience.onStateChange = index => indices.push(index)
+        await waitForMicrotask()
+
+        // Disposing presenter should not throw
+        expect(() => presenter.dispose()).not.toThrow()
+
+        // Audience should still be functional
+        expect(audience.activeIndex).toBe(2)
+        expect(() => audience.dispose()).not.toThrow()
+    })
+
+    it('audience can still request state after presenter disposes', async () => {
+        const provider = fakeProvider()
+        const runtime = new PresentationRuntime(5)
+        const presenter = new PresenterSync(runtime, sessionId, provider)
+
+        const audience = new AudienceSync(sessionId, provider)
+        await waitForMicrotask()
+
+        presenter.dispose()
+
+        // Requesting state from a disposed presenter should not throw
+        expect(() => audience.requestState()).not.toThrow()
+
+        audience.dispose()
+    })
+})
+
+describe('Lifecycle: Presenter replacement', () => {
+    const sessionId = 'lifecycle-presenter-replace'
+
+    beforeEach(() => {
+        FakeBroadcastChannel.reset()
+    })
+
+    it('audience resumes sync with new presenter using same session id', async () => {
+        const provider = fakeProvider()
+
+        // First presenter
+        const runtime1 = new PresentationRuntime(5)
+        runtime1.goTo(2)
+        const presenter1 = new PresenterSync(runtime1, sessionId, provider)
+
+        const audience = new AudienceSync(sessionId, provider)
+        const indices: number[] = []
+        audience.onStateChange = index => indices.push(index)
+        await waitForMicrotask()
+        expect(indices[0]).toBe(2)
+
+        // First presenter closes
+        presenter1.dispose()
+
+        // New presenter opens with the same session ID
+        const runtime2 = new PresentationRuntime(5)
+        // PresenterSync subscribes to runtime2. Initial goTo happens before
+        // the subscription, so it won't broadcast.
+        const presenter2 = new PresenterSync(runtime2, sessionId, provider)
+
+        // Navigate the new presenter — this triggers a STATE_UPDATE broadcast
+        runtime2.goTo(3)
+        await waitForMicrotask()
+
+        // The audience receives the update from the new presenter
+        expect(indices).toContain(3)
+
+        presenter2.dispose()
+        audience.dispose()
+    })
+
+    it('audience can request state from new presenter', async () => {
+        const provider = fakeProvider()
+
+        // First presenter
+        const runtime1 = new PresentationRuntime(5)
+        runtime1.goTo(1)
+        const presenter1 = new PresenterSync(runtime1, sessionId, provider)
+
+        const audience = new AudienceSync(sessionId, provider)
+        await waitForMicrotask()
+
+        // First presenter closes
+        presenter1.dispose()
+
+        // New presenter opens
+        const runtime2 = new PresentationRuntime(5)
+        runtime2.goTo(3)
+        const presenter2 = new PresenterSync(runtime2, sessionId, provider)
+
+        // Audience explicitly requests state from the new presenter
+        audience.requestState()
+        await waitForMicrotask()
+
+        expect(audience.activeIndex).toBe(3)
+
+        presenter2.dispose()
+        audience.dispose()
+    })
+})
+
+describe('Lifecycle: Resource cleanup and idempotent disposal', () => {
+    const sessionId = 'lifecycle-cleanup'
+
+    beforeEach(() => {
+        FakeBroadcastChannel.reset()
+    })
+
+    it('audience dispose is idempotent', async () => {
+        const provider = fakeProvider()
+        const audience = new AudienceSync(sessionId, provider)
+
+        expect(() => {
+            audience.dispose()
+            audience.dispose()
+            audience.dispose()
+        }).not.toThrow()
+    })
+
+    it('audience requestState after dispose is a no-op', async () => {
+        const provider = fakeProvider()
+        const audience = new AudienceSync(sessionId, provider)
+        audience.dispose()
+
+        // Should not throw
+        expect(() => audience.requestState()).not.toThrow()
+    })
+
+    it('presenter dispose is idempotent', async () => {
+        const provider = fakeProvider()
+        const runtime = new PresentationRuntime(5)
+        const presenter = new PresenterSync(runtime, sessionId, provider)
+
+        const receiver = new BroadcastChannelTransport(sessionId, provider)
+        const received: SyncMessage[] = []
+        receiver.subscribe(msg => received.push(msg))
+
+        presenter.dispose()
+        presenter.dispose()
+
+        // Only one PRESENTER_CLOSED should be sent
+        expect(received.filter(m => m.type === 'PRESENTER_CLOSED')).toHaveLength(1)
+
+        receiver.close()
+    })
+
+    it('transport close is idempotent', async () => {
+        const provider = fakeProvider()
+        const transport = new BroadcastChannelTransport(sessionId, provider)
+
+        expect(() => {
+            transport.close()
+            transport.close()
+        }).not.toThrow()
+    })
+})

@@ -84,8 +84,8 @@ if (role === 'presenter') {
 
     // Clean up on page unload
     window.addEventListener('beforeunload', () => {
-        presenterSync.dispose()
         coordinator.dispose()
+        presenterSync.dispose()
     })
 
 } else if (role === 'audience') {
@@ -106,7 +106,7 @@ if (role === 'presenter') {
         document.querySelector<HTMLElement>('#status')!
 
     // Initialize Audience View
-    new AudienceView(
+    const audienceView = new AudienceView(
         runtime,
         slideContainer,
         statusElement
@@ -125,6 +125,7 @@ if (role === 'presenter') {
     // Clean up on page unload
     window.addEventListener('beforeunload', () => {
         audienceSync.dispose()
+        audienceView.dispose()
     })
 
     // No keyboard navigation for audience
