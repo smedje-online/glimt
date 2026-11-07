@@ -46,7 +46,7 @@ body,
 .glimt-slide {
   width: var(--glimt-slide-width);
   height: var(--glimt-slide-height);
-  padding: 5%;
+  padding: 64px;
   font-size: 36px;
   line-height: 1.35;
   box-sizing: border-box;

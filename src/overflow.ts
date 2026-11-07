@@ -1,7 +1,7 @@
 /**
- * Slide Overflow Detection (0.2.6).
+ * Slide Overflow Detection (0.2.7).
  *
- * Detects when rendered slide content exceeds the usable slide boundaries.
+ * Detects when rendered slide content exceeds the physical slide boundaries.
  * Design principle: Detect, don't fix.
  *
  * Strategy:
@@ -9,7 +9,9 @@
  *   dimensions (1280x720px) with the same CSS styling as displayed slides.
  * - Wait for images to finish loading before measuring.
  * - Use getBoundingClientRect() on all descendants to detect content that
- *   extends beyond the usable content area (after padding).
+ *   extends beyond the physical slide boundary (1280x720px).
+ * - Content that enters the padding area but remains within the physical
+ *   slide boundary is not reported as overflow.
  * - Report overflow amounts in CSS pixels.
  *
  * Known limitations:
@@ -273,7 +275,7 @@ function createMeasurementSurface(): HTMLDivElement {
     el.style.cssText = [
         `width: ${SLIDE_WIDTH}px`,
         `height: ${SLIDE_HEIGHT}px`,
-        'padding: 5%',
+        'padding: 64px',
         'font-size: 36px',
         'line-height: 1.35',
         'box-sizing: border-box',
@@ -422,38 +424,27 @@ function waitForImages(container: HTMLElement): Promise<ImageLoadResult[]> {
 }
 
 /**
- * Measure the usable content area of a slide element (inner dimensions
- * after padding).
+ * Get the physical dimensions of a slide element (total width/height
+ * including padding).
  */
-function getUsableArea(slide: HTMLElement): { width: number; height: number } {
+function getPhysicalDimensions(slide: HTMLElement): { width: number; height: number } {
     const rect = slide.getBoundingClientRect()
-    const computed = window.getComputedStyle(slide)
-
-    const paddingTop = parseFloat(computed.paddingTop) || 0
-    const paddingBottom = parseFloat(computed.paddingBottom) || 0
-    const paddingLeft = parseFloat(computed.paddingLeft) || 0
-    const paddingRight = parseFloat(computed.paddingRight) || 0
-
     return {
-        width: rect.width - paddingLeft - paddingRight,
-        height: rect.height - paddingTop - paddingBottom,
+        width: rect.width,
+        height: rect.height,
     }
 }
 
 /**
  * Find the maximum extent of all descendants relative to the slide's
- * content box origin. Returns the farthest right and bottom edges.
+ * physical top-left corner. Returns the farthest right and bottom edges.
  */
 function getDescendantExtents(slide: HTMLElement): { right: number; bottom: number } {
     const slideRect = slide.getBoundingClientRect()
-    const computed = window.getComputedStyle(slide)
 
-    const paddingLeft = parseFloat(computed.paddingLeft) || 0
-    const paddingTop = parseFloat(computed.paddingTop) || 0
-
-    // Content box origin relative to the viewport
-    const contentOriginX = slideRect.left + paddingLeft
-    const contentOriginY = slideRect.top + paddingTop
+    // Physical slide origin relative to the viewport
+    const physicalOriginX = slideRect.left
+    const physicalOriginY = slideRect.top
 
     let maxRight = 0
     let maxBottom = 0
@@ -469,9 +460,9 @@ function getDescendantExtents(slide: HTMLElement): { right: number; bottom: numb
 
         const rect = el.getBoundingClientRect()
 
-        // Calculate extent relative to content box origin
-        const relativeRight = rect.right - contentOriginX
-        const relativeBottom = rect.bottom - contentOriginY
+        // Calculate extent relative to physical slide origin
+        const relativeRight = rect.right - physicalOriginX
+        const relativeBottom = rect.bottom - physicalOriginY
 
         if (relativeRight > maxRight) {
             maxRight = relativeRight
@@ -520,11 +511,11 @@ export function detectOverflow(
         }
     }
 
-    const usable = getUsableArea(slide)
+    const physical = getPhysicalDimensions(slide)
     const extents = getDescendantExtents(slide)
 
-    const hOverflow = Math.max(0, extents.right - usable.width)
-    const vOverflow = Math.max(0, extents.bottom - usable.height)
+    const hOverflow = Math.max(0, extents.right - physical.width)
+    const vOverflow = Math.max(0, extents.bottom - physical.height)
 
     // Also check scrollWidth/scrollHeight as a secondary signal
     // (catches overflow from text wrapping that getBoundingClientRect may miss)

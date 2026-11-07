@@ -160,16 +160,14 @@ describe('detectOverflow', () => {
     })
 
     it('detects horizontal overflow', () => {
-        // Slide rect: left=0, padding=64 → content origin X=64
-        // Usable width = 1280 - 64 - 64 = 1152
-        // Descendant right=1220 → relativeRight = 1220 - 64 = 1156
-        // 1156 > 1152 → 4px horizontal overflow
+        // Slide rect: left=0, right=1280 (physical boundary)
+        // Descendant right=1300 exceeds physical width (1280) by 20px
         const slide = createMockSlide({
             width: 1280,
             height: 720,
             padding: { top: 64, bottom: 64, left: 64, right: 64 },
             descendants: [
-                { rect: { top: 100, left: 100, right: 1220, bottom: 500 } },
+                { rect: { top: 100, left: 100, right: 1300, bottom: 500 } },
             ],
         })
 
@@ -182,14 +180,14 @@ describe('detectOverflow', () => {
     })
 
     it('detects vertical overflow', () => {
-        // Usable height = 720 - 64 - 64 = 592
-        // A descendant extending to bottom=700 exceeds usable height (592)
+        // Physical height = 720
+        // A descendant extending to bottom=760 exceeds physical height (720) by 40px
         const slide = createMockSlide({
             width: 1280,
             height: 720,
             padding: { top: 64, bottom: 64, left: 64, right: 64 },
             descendants: [
-                { rect: { top: 100, left: 100, right: 1000, bottom: 700 } },
+                { rect: { top: 100, left: 100, right: 1000, bottom: 760 } },
             ],
         })
 
@@ -202,14 +200,14 @@ describe('detectOverflow', () => {
     })
 
     it('detects overflow in both directions', () => {
-        // Descendant right=1220 → relativeRight = 1220 - 64 = 1156 > 1152
-        // Descendant bottom=700 → relativeBottom = 700 - 64 = 636 > 592
+        // Descendant right=1300 exceeds physical width (1280)
+        // Descendant bottom=800 exceeds physical height (720)
         const slide = createMockSlide({
             width: 1280,
             height: 720,
             padding: { top: 64, bottom: 64, left: 64, right: 64 },
             descendants: [
-                { rect: { top: 100, left: 100, right: 1220, bottom: 700 } },
+                { rect: { top: 100, left: 100, right: 1300, bottom: 800 } },
             ],
         })
 
@@ -221,11 +219,9 @@ describe('detectOverflow', () => {
         expect(result.verticalOverflow).toBeGreaterThan(0)
     })
 
-    it('detects content extending beyond slide padding boundaries', () => {
-        // With 5% padding on 1280x720, padding is 64px on each side
-        // Usable area: 1152 x 592
-        // Content that reaches the very edge of the slide (right=1280, bottom=720)
-        // overflows the usable area
+    it('does not report overflow when content fills the physical slide exactly', () => {
+        // Content that reaches the very edge of the physical slide
+        // (right=1280, bottom=720) does not overflow
         const slide = createMockSlide({
             width: 1280,
             height: 720,
@@ -237,8 +233,45 @@ describe('detectOverflow', () => {
 
         const result = detectOverflow(slide, 0)
 
+        expect(result.hasOverflow).toBe(false)
+    })
+
+    it('reports overflow when content extends beyond the physical slide boundary', () => {
+        // Content extending beyond the physical slide (right=1300, bottom=750)
+        // overflows by 20px horizontal and 30px vertical
+        const slide = createMockSlide({
+            width: 1280,
+            height: 720,
+            padding: { top: 64, bottom: 64, left: 64, right: 64 },
+            descendants: [
+                { rect: { top: 64, left: 64, right: 1300, bottom: 750 } },
+            ],
+        })
+
+        const result = detectOverflow(slide, 0)
+
         expect(result.hasOverflow).toBe(true)
         expect(result.direction).toBe('both')
+        expect(result.horizontalOverflow).toBeCloseTo(20, 0)
+        expect(result.verticalOverflow).toBeCloseTo(30, 0)
+    })
+
+    it('does not report overflow when content enters padding but stays within physical boundary', () => {
+        // With 64px padding, usable area ends at right=1216, bottom=656
+        // Content extending into the padding area (right=1250, bottom=700)
+        // but staying within the physical slide (1280x720) is not overflow
+        const slide = createMockSlide({
+            width: 1280,
+            height: 720,
+            padding: { top: 64, bottom: 64, left: 64, right: 64 },
+            descendants: [
+                { rect: { top: 64, left: 64, right: 1250, bottom: 700 } },
+            ],
+        })
+
+        const result = detectOverflow(slide, 0)
+
+        expect(result.hasOverflow).toBe(false)
     })
 
     it('returns no overflow for hidden slides', () => {
@@ -320,13 +353,13 @@ describe('detectOverflow', () => {
     })
 
     it('ignores very small sub-pixel overflow', () => {
-        // Usable width = 1152, descendant right = 1152.5 (0.5px overflow)
+        // Physical width = 1280, descendant right = 1280.5 (0.5px overflow)
         const slide = createMockSlide({
             width: 1280,
             height: 720,
             padding: { top: 64, bottom: 64, left: 64, right: 64 },
             descendants: [
-                { rect: { top: 100, left: 100, right: 1152.5, bottom: 500 } },
+                { rect: { top: 100, left: 100, right: 1280.5, bottom: 500 } },
             ],
         })
 
@@ -336,25 +369,20 @@ describe('detectOverflow', () => {
     })
 
     it('reports overflow amount in CSS pixels', () => {
-        // Usable width = 1152, content origin X = 64
-        // Descendant right = 1200 → relativeRight = 1200 - 64 = 1136
-        // No overflow from descendants, so use scrollWidth
-        // scrollWidth = 1200, clientWidth = 1152 → 48px overflow
+        // Descendant right = 1320 exceeds physical width (1280) by 40px
         const slide = createMockSlide({
             width: 1280,
             height: 720,
-            scrollWidth: 1200,
-            scrollHeight: 592,
             padding: { top: 64, bottom: 64, left: 64, right: 64 },
             descendants: [
-                { rect: { top: 100, left: 100, right: 1000, bottom: 500 } },
+                { rect: { top: 100, left: 100, right: 1320, bottom: 500 } },
             ],
         })
 
         const result = detectOverflow(slide, 0)
 
         expect(result.hasOverflow).toBe(true)
-        expect(result.horizontalOverflow).toBeCloseTo(48, 0)
+        expect(result.horizontalOverflow).toBeCloseTo(40, 0)
     })
 })
 
@@ -1048,5 +1076,49 @@ describe('measurement surface CSS', () => {
 
         // Verify the surface is removed after measureSlideOverflow completes
         expect(document.body.children.length).toBe(beforeChildren)
+    })
+
+    it('uses fixed padding matching CSS slide padding, not percentage-based', async () => {
+        // Regression test: the measurement surface must use fixed pixel padding
+        // (64px = 5% of 1280px logical width) rather than percentage-based padding.
+        // Percentage padding resolves against the containing block width, which differs
+        // between the offscreen surface (viewport width) and actual slides, causing
+        // inconsistent layout and false overflow warnings.
+        //
+        // We use a MutationObserver to capture the real surface while it exists
+        // in the DOM during measureSlideOverflow execution.
+
+        let capturedSurface: HTMLDivElement | null = null
+
+        const observer = new MutationObserver((mutations) => {
+            for (const mutation of mutations) {
+                for (const added of mutation.addedNodes) {
+                    if (
+                        added instanceof HTMLElement &&
+                        added.classList.contains('glimt-slide')
+                    ) {
+                        capturedSurface = added as HTMLDivElement
+                        return
+                    }
+                }
+            }
+        })
+
+        observer.observe(document.body, { childList: true })
+
+        try {
+            await measureSlideOverflow('<p>content</p>', 0)
+        } finally {
+            observer.disconnect()
+        }
+
+        expect(capturedSurface).not.toBeNull()
+
+        // The inline padding should be a fixed pixel value, not a percentage.
+        // This ensures the measurement surface layout matches the CSS-defined
+        // .glimt-slide and .pv-slide-content padding regardless of containing block.
+        const padding = capturedSurface!.style.padding
+        expect(padding).not.toMatch(/%/)
+        expect(padding).toBe('64px')
     })
 })
