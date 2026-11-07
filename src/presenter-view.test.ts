@@ -181,17 +181,17 @@ describe('PresenterView scaling', () => {
         // Flush initial rAF
         flushRaf()
 
-        // Mock nonzero dimensions on the preview containers and slide content
-        // so that the scale calculation produces a real value instead of 0.
+        // Mock nonzero dimensions on the preview container so that the scale
+        // calculation produces a real value. The slide dimensions are taken
+        // from the SLIDE_WIDTH/SLIDE_HEIGHT constants (1280x720), not from
+        // the element's offsetWidth/offsetHeight.
         const presenterView = container.querySelector<HTMLElement>('#presenter-view')!
         const currentPreview = presenterView.querySelector<HTMLElement>('.pv-current-preview')!
         const currentSlideContent = currentPreview.querySelector<HTMLElement>('.pv-slide-content')!
 
-        // Set container to 640x360 (16:9) and slide content to 1280x720 (16:9)
+        // Set container to 640x360 (16:9); slide logical size is 1280x720 (16:9)
         Object.defineProperty(currentPreview, 'offsetWidth', { value: 640, configurable: true })
         Object.defineProperty(currentPreview, 'offsetHeight', { value: 360, configurable: true })
-        Object.defineProperty(currentSlideContent, 'offsetWidth', { value: 1280, configurable: true })
-        Object.defineProperty(currentSlideContent, 'offsetHeight', { value: 720, configurable: true })
 
         // First scale
         pv.refreshLayout()

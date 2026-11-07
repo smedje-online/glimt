@@ -10,6 +10,7 @@ import { PresentationRuntime } from './runtime'
 import type { Slide } from './document'
 import type { SlideRenderer } from './renderer'
 import type { OverflowResultStore } from './overflow'
+import { SLIDE_WIDTH, SLIDE_HEIGHT } from './overflow'
 
 // ---------------------------------------------------------------------------
 // Pure calculation functions (testable without DOM)
@@ -208,7 +209,7 @@ export class PresenterView {
         warning.className = 'pv-overflow-warning'
 
         const direction = result.direction ?? 'unknown'
-        let text = ''
+        let text: string
         if (direction === 'both') {
             text = `⚠ Overflow: ~${Math.round(result.horizontalOverflow)}px H, ~${Math.round(result.verticalOverflow)}px V`
         } else if (direction === 'horizontal') {
@@ -373,26 +374,28 @@ export class PresenterView {
 
     /**
      * Scale a single preview panel's slide content to fit the panel.
-     * Uses offsetWidth/offsetHeight which reflect the element's layout dimensions
-     * without CSS transforms, ensuring idempotent scaling.
+     * Uses the CSS-defined logical slide dimensions (1280x720) rather than
+     * offsetWidth/offsetHeight, which can be constrained by the flexbox parent
+     * wrapper and produce incorrect scale values.
      */
     private scalePreviewPanel(container: HTMLElement): void {
         const slideEl = container.querySelector<HTMLElement>('.pv-slide-content')
         if (!slideEl) return
 
-        // Use offset dimensions which exclude CSS transforms, unlike getBoundingClientRect()
+        // Use offset dimensions for the container (excludes CSS transforms)
         const containerWidth = container.offsetWidth
         const containerHeight = container.offsetHeight
-        const slideWidth = slideEl.offsetWidth
-        const slideHeight = slideEl.offsetHeight
 
-        if (slideWidth === 0 || slideHeight === 0) return
+        if (containerWidth === 0 || containerHeight === 0) return
 
-        const scaleX = containerWidth / slideWidth
-        const scaleY = containerHeight / slideHeight
+        // Use the CSS-defined logical slide dimensions instead of measuring
+        // the element, whose offsetWidth/offsetHeight can be constrained by
+        // the flexbox parent wrapper.
+        const scaleX = containerWidth / SLIDE_WIDTH
+        const scaleY = containerHeight / SLIDE_HEIGHT
         const scale = Math.min(scaleX, scaleY)
 
-        slideEl.style.transformOrigin = 'top left'
+        slideEl.style.transformOrigin = 'center center'
         slideEl.style.transform = `scale(${scale})`
     }
 
@@ -455,6 +458,7 @@ export class PresenterView {
 
           <section class="pv-bottom-panels">
             <div class="pv-clock-panel">
+              <div class="pv-clock-label">Time Management</div>
               <div id="presenter-clock" class="pv-clock" aria-live="polite">--:--</div>
               <div class="pv-clock-spacer"></div>
             </div>

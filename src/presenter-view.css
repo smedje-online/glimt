@@ -139,13 +139,19 @@
     border-radius: 6px;
 }
 
-/* Slide wrapper — positions the scalable content within the preview panel */
+/* Slide wrapper — centers the scalable content within the preview panel.
+ * Uses flexbox to center the slide both horizontally and vertically.
+ * overflow: hidden ensures rounded corners are respected (issue #3).
+ */
 .pv-slide-wrapper {
     position: absolute;
     top: 0;
     left: 0;
     right: 0;
     bottom: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     overflow: hidden;
     pointer-events: none;
 }
@@ -155,6 +161,8 @@
  * This matches the aspect ratio and relative typography of the audience view.
  * The JavaScript scalePreviewToFit() method then scales this element down
  * to fit the preview panel via CSS transform.
+ * transform-origin: center center ensures the slide scales from its center,
+ * working with the flexbox-centered wrapper to keep the slide visually centered.
  */
 .pv-slide-content {
     width: var(--glimt-slide-width);
@@ -166,8 +174,11 @@
     line-height: 1.35;
     padding: 64px;
     overflow: hidden;
-    transform-origin: top left;
+    transform-origin: center center;
     box-sizing: border-box;
+    border-radius: 4px;
+    /* Prevent the flexbox wrapper from shrinking the slide below its logical size */
+    flex-shrink: 0;
 }
 
 /* Mirror the audience view slide typography at the logical size */
@@ -196,12 +207,14 @@
     object-fit: contain;
 }
 
-/* End of presentation placeholder */
+/* End of presentation placeholder — fills the preview content area
+ * without constraining the panel's dimensions via aspect-ratio.
+ * This ensures the Current Slide preview keeps stable dimensions
+ * even when on the final slide (issue #4).
+ */
 .pv-end-placeholder {
     width: 100%;
-    aspect-ratio: 16 / 9;
-    background: #2a2a4a;
-    border-radius: 6px;
+    height: 100%;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -258,7 +271,20 @@
     justify-content: flex-start;
     background: #16213e;
     border-radius: 8px;
-    padding: 12px;
+    overflow: hidden;
+}
+
+.pv-clock-label {
+    padding: 6px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #888;
+    background: #0f1a30;
+    flex-shrink: 0;
+    /* Stretch to full panel width, matching the Speaker Notes header */
+    align-self: stretch;
 }
 
 .pv-clock {
@@ -268,6 +294,7 @@
     color: #ffffff;
     letter-spacing: 0.04em;
     line-height: 1;
+    padding: 12px;
 }
 
 /* Reserved space below the clock for future Presenter View features */
