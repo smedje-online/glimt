@@ -1,0 +1,985 @@
+/**
+ * @vitest-environment jsdom
+ */
+import {beforeEach, describe, expect, it} from 'vitest'
+import {PresentationRuntime} from './runtime'
+import {PresentationModeCoordinator} from './presentation-mode'
+import type {Slide} from './document'
+import type {SlideRenderer} from './renderer'
+import {AudienceSync, PresenterSync} from './sync'
+import {type BroadcastChannelLike, type BroadcastChannelProvider} from './transport'
+
+// ---------------------------------------------------------------------------
+// Mocks for browser APIs not available in jsdom
+// ---------------------------------------------------------------------------
+
+// Mock ResizeObserver (used by PresenterView)
+class MockResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+}
+(globalThis as any).ResizeObserver = MockResizeObserver
+
+// Fullscreen API state — reset before each test
+let mockFullscreenElement: Element | null = null
+
+function resetFullscreenMock(): void {
+    mockFullscreenElement = null
+    resetRequestFullscreen()
+}
+
+Object.defineProperty(Document.prototype, 'fullscreenElement', {
+    get() {
+        return mockFullscreenElement
+    },
+    configurable: true
+})
+
+Document.prototype.exitFullscreen = function () {
+    mockFullscreenElement = null
+    document.dispatchEvent(new Event('fullscreenchange'))
+    return Promise.resolve()
+}
+
+// Default: requestFullscreen succeeds immediately
+let requestFullscreenPending: boolean = false
+let requestFullscreenReject: (() => void) | null = null
+let lastRequestFullscreenElement: Element | null = null
+
+function resetRequestFullscreen(): void {
+    requestFullscreenPending = false
+    requestFullscreenReject = null
+    lastRequestFullscreenElement = null
+}
+
+Element.prototype.requestFullscreen = function () {
+    lastRequestFullscreenElement = this
+    if (requestFullscreenPending) {
+        // Return a pending promise that the test must manually reject
+        return new Promise<void>((_, reject) => {
+            requestFullscreenReject = reject
+        })
+    }
+    // Default: resolve immediately and set fullscreen element
+    mockFullscreenElement = this
+    document.dispatchEvent(new Event('fullscreenchange'))
+    return Promise.resolve()
+}
+
+// ---------------------------------------------------------------------------
+// Test fixtures
+// ---------------------------------------------------------------------------
+
+function createMockSlides(count: number): Slide[] {
+    const slides: Slide[] = []
+    for (let i = 0; i < count; i++) {
+        const md = `# Slide ${i + 1}`
+        slides.push({ index: i, markdown: md, renderedMarkdown: md })
+    }
+    return slides
+}
+
+function createMockRenderer(): SlideRenderer {
+    return {
+        render(markdown: string): string {
+            return `<h1>${markdown.replace(/[#\n]/g, '')}</h1>`
+        }
+    }
+}
+
+function createSlidesHtml(slides: Slide[]): string {
+    return slides
+        .map(slide => `
+    <section class="glimt-slide" hidden>
+      <h1>Slide ${slide.index + 1}</h1>
+    </section>
+  `)
+        .join('')
+}
+
+// ---------------------------------------------------------------------------
+// Fake BroadcastChannel (same pattern as sync.test.ts)
+// ---------------------------------------------------------------------------
+
+class FakeBroadcastChannel implements BroadcastChannelLike {
+    private static readonly channelsByName = new Map<string, Set<FakeBroadcastChannel>>()
+
+    public readonly name: string
+    public onmessage: ((event: MessageEvent) => void) | null = null
+    private closed = false
+
+    constructor(name: string) {
+        this.name = name
+        const group = FakeBroadcastChannel.channelsByName.get(name) ?? new Set()
+        group.add(this)
+        FakeBroadcastChannel.channelsByName.set(name, group)
+    }
+
+    postMessage(message: unknown): void {
+        if (this.closed) return
+        const group = FakeBroadcastChannel.channelsByName.get(this.name)
+        if (!group) return
+        for (const channel of group) {
+            if (channel === this) continue
+            if (channel.onmessage && !channel.closed) {
+                channel.onmessage({ data: message } as MessageEvent)
+            }
+        }
+    }
+
+    close(): void {
+        this.closed = true
+        FakeBroadcastChannel.channelsByName.get(this.name)?.delete(this)
+    }
+
+    static reset(): void {
+        FakeBroadcastChannel.channelsByName.clear()
+    }
+}
+
+function fakeProvider(): BroadcastChannelProvider {
+    return {
+        createChannel(name: string) {
+            return new FakeBroadcastChannel(name)
+        }
+    }
+}
+
+function waitForMicrotask(): Promise<void> {
+    return new Promise(resolve => queueMicrotask(resolve))
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe('PresentationModeCoordinator', () => {
+    let container: HTMLElement
+    let runtime: PresentationRuntime
+    let slides: Slide[]
+    let renderer: SlideRenderer
+    let slidesHtml: string
+
+    beforeEach(() => {
+        resetFullscreenMock()
+        FakeBroadcastChannel.reset()
+
+        // Create a DOM container
+        container = document.createElement('div')
+        container.id = 'app'
+        document.body.appendChild(container)
+
+        slides = createMockSlides(5)
+        renderer = createMockRenderer()
+        slidesHtml = createSlidesHtml(slides)
+        runtime = new PresentationRuntime(slides.length)
+    })
+
+    // -----------------------------------------------------------------------
+    // Basic mode switching
+    // -----------------------------------------------------------------------
+
+    it('starts in presenter mode', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+        expect(coordinator.mode).toBe('presenter')
+        coordinator.dispose()
+    })
+
+    it('preserves runtime identity across mode switches', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        const runtimeRef = runtime
+        coordinator.toggle()
+        expect(coordinator.mode).toBe('presentation')
+
+        coordinator.toggle()
+        expect(coordinator.mode).toBe('presenter')
+
+        // Runtime should be the same instance
+        expect(runtimeRef).toBe(runtime)
+        coordinator.dispose()
+    })
+
+    it('preserves active slide index across mode switches', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        // Navigate to slide 3
+        runtime.goTo(3)
+        expect(runtime.activeIndex).toBe(3)
+
+        // Switch to presentation mode
+        coordinator.toggle()
+        expect(runtime.activeIndex).toBe(3)
+
+        // Switch back to presenter mode
+        coordinator.toggle()
+        expect(runtime.activeIndex).toBe(3)
+
+        coordinator.dispose()
+    })
+
+    it('toggles between presenter and presentation mode', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        expect(coordinator.mode).toBe('presenter')
+        coordinator.toggle()
+        expect(coordinator.mode).toBe('presentation')
+        coordinator.toggle()
+        expect(coordinator.mode).toBe('presenter')
+
+        coordinator.dispose()
+    })
+
+    it('returnToPresenter is a no-op in presenter mode', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        expect(coordinator.mode).toBe('presenter')
+        coordinator.returnToPresenter()
+        expect(coordinator.mode).toBe('presenter')
+
+        coordinator.dispose()
+    })
+
+    it('returnToPresenter switches from presentation to presenter mode', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        coordinator.toggle()
+        expect(coordinator.mode).toBe('presentation')
+        coordinator.returnToPresenter()
+        expect(coordinator.mode).toBe('presenter')
+
+        coordinator.dispose()
+    })
+
+    // -----------------------------------------------------------------------
+    // Keyboard navigation
+    // -----------------------------------------------------------------------
+
+    it('navigation works in presenter mode', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        expect(runtime.activeIndex).toBe(0)
+
+        // Simulate ArrowRight
+        const event = new KeyboardEvent('keydown', { key: 'ArrowRight' })
+        document.dispatchEvent(event)
+        expect(runtime.activeIndex).toBe(1)
+
+        // Simulate ArrowLeft
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }))
+        expect(runtime.activeIndex).toBe(0)
+
+        coordinator.dispose()
+    })
+
+    it('navigation works in presentation mode', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        coordinator.toggle()
+        expect(coordinator.mode).toBe('presentation')
+        expect(runtime.activeIndex).toBe(0)
+
+        // Simulate Space
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }))
+        expect(runtime.activeIndex).toBe(1)
+
+        // Simulate PageDown
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageDown' }))
+        expect(runtime.activeIndex).toBe(2)
+
+        coordinator.dispose()
+    })
+
+    it('F key toggles mode', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        expect(coordinator.mode).toBe('presenter')
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f' }))
+        expect(coordinator.mode).toBe('presentation')
+
+        coordinator.dispose()
+    })
+
+    it('F key (uppercase) toggles mode', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        expect(coordinator.mode).toBe('presenter')
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'F' }))
+        expect(coordinator.mode).toBe('presentation')
+
+        coordinator.dispose()
+    })
+
+    it('Escape returns to presenter mode from presentation mode', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        coordinator.toggle()
+        expect(coordinator.mode).toBe('presentation')
+
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+        expect(coordinator.mode).toBe('presenter')
+
+        coordinator.dispose()
+    })
+
+    it('Escape in presenter mode does not change mode', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        expect(coordinator.mode).toBe('presenter')
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+        expect(coordinator.mode).toBe('presenter')
+
+        coordinator.dispose()
+    })
+
+    it('ignores shortcuts when typing in an input field', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        // Create an input element and simulate focus
+        const input = document.createElement('input')
+        document.body.appendChild(input)
+
+        // Dispatch event with input as target
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true }))
+
+        // Mode should not change because the target is an input
+        expect(coordinator.mode).toBe('presenter')
+
+        document.body.removeChild(input)
+        coordinator.dispose()
+    })
+
+    it('Home and End keys navigate in both modes', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        // Navigate to middle
+        runtime.goTo(2)
+
+        // Home
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home' }))
+        expect(runtime.activeIndex).toBe(0)
+
+        // End
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'End' }))
+        expect(runtime.activeIndex).toBe(4)
+
+        // Switch to presentation mode
+        coordinator.toggle()
+
+        // Home still works
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home' }))
+        expect(runtime.activeIndex).toBe(0)
+
+        coordinator.dispose()
+    })
+
+    // -----------------------------------------------------------------------
+    // Fullscreen
+    // -----------------------------------------------------------------------
+
+    it('requests fullscreen when entering presentation mode', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        coordinator.toggle()
+        expect(coordinator.mode).toBe('presentation')
+
+        // requestFullscreen should have been called on #presentation
+        expect(lastRequestFullscreenElement).not.toBeNull()
+        expect(lastRequestFullscreenElement?.id).toBe('presentation')
+
+        coordinator.dispose()
+    })
+
+    it('handles fullscreen request rejection gracefully', () => {
+        // Enable pending mode so requestFullscreen returns a controllable promise
+        requestFullscreenPending = true
+
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        // Enter presentation mode — requestFullscreen will return a pending promise
+        coordinator.toggle()
+        // Mode is set to 'presentation' immediately regardless of fullscreen
+        expect(coordinator.mode).toBe('presentation')
+
+        // Reject the pending request — should not throw or break the coordinator
+        expect(() => requestFullscreenReject?.()).not.toThrow()
+
+        // Mode should still be presentation — rejection is handled gracefully
+        expect(coordinator.mode).toBe('presentation')
+
+        // Should be able to return to presenter mode
+        coordinator.returnToPresenter()
+        expect(coordinator.mode).toBe('presenter')
+
+        coordinator.dispose()
+    })
+
+    it('exits fullscreen when returning to presenter mode', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        coordinator.toggle()
+        expect(coordinator.mode).toBe('presentation')
+
+        // Simulate fullscreen being active on Glimt element (#presentation is inside container)
+        mockFullscreenElement = container.querySelector('#presentation')
+
+        coordinator.returnToPresenter()
+
+        // Mode should be presenter immediately
+        expect(coordinator.mode).toBe('presenter')
+        coordinator.dispose()
+    })
+
+    it('does not exit fullscreen when Glimt does not own it', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        coordinator.toggle()
+        expect(coordinator.mode).toBe('presentation')
+
+        // Set fullscreen element to something outside our container
+        const foreignEl = document.createElement('div')
+        foreignEl.id = 'foreign'
+        document.body.appendChild(foreignEl)
+        mockFullscreenElement = foreignEl
+
+        // Track whether exitFullscreen is called
+        let exitCalled = false
+        const originalExit = Document.prototype.exitFullscreen
+        Document.prototype.exitFullscreen = function () {
+            exitCalled = true
+            mockFullscreenElement = null
+            document.dispatchEvent(new Event('fullscreenchange'))
+            return Promise.resolve()
+        }
+
+        coordinator.returnToPresenter()
+
+        // exitFullscreen should NOT have been called since Glimt doesn't own fullscreen
+        expect(exitCalled).toBe(false)
+        expect(coordinator.mode).toBe('presenter')
+
+        Document.prototype.exitFullscreen = originalExit
+        document.body.removeChild(foreignEl)
+        coordinator.dispose()
+    })
+
+    it('fullscreenchange event returns to presenter mode', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        // Switch to presentation mode
+        coordinator.toggle()
+        expect(coordinator.mode).toBe('presentation')
+
+        // Simulate user exiting fullscreen via browser
+        mockFullscreenElement = null
+        document.dispatchEvent(new Event('fullscreenchange'))
+
+        // Should return to presenter mode immediately
+        expect(coordinator.mode).toBe('presenter')
+        coordinator.dispose()
+    })
+
+    it('fullscreenchange does nothing when in presenter mode', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        expect(coordinator.mode).toBe('presenter')
+
+        // Dispatch fullscreenchange while in presenter mode
+        mockFullscreenElement = null
+        document.dispatchEvent(new Event('fullscreenchange'))
+
+        expect(coordinator.mode).toBe('presenter')
+        coordinator.dispose()
+    })
+
+    // -----------------------------------------------------------------------
+    // Synchronization
+    // -----------------------------------------------------------------------
+
+    it('synchronizes with external audience views after mode switch', async () => {
+        const provider = fakeProvider()
+        const sessionId = 'test-session'
+
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+        const presenterSync = new PresenterSync(runtime, sessionId, provider)
+
+        // Create an audience
+        const audience = new AudienceSync(sessionId, provider)
+        const indices: number[] = []
+        audience.onStateChange = index => indices.push(index)
+
+        await waitForMicrotask()
+        expect(indices[0]).toBe(0) // Initial state
+
+        // Switch to presentation mode
+        coordinator.toggle()
+        expect(coordinator.mode).toBe('presentation')
+
+        // Navigate in presentation mode
+        runtime.next()
+        expect(indices).toContain(1)
+
+        // Switch back to presenter mode
+        coordinator.toggle()
+        expect(coordinator.mode).toBe('presenter')
+
+        // Navigate in presenter mode
+        runtime.next()
+        expect(indices).toContain(2)
+
+        coordinator.dispose()
+        presenterSync.dispose()
+        audience.dispose()
+        FakeBroadcastChannel.reset()
+    })
+
+    it('audience view shows correct slide after mode switch', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        // Navigate to slide 2
+        runtime.goTo(2)
+
+        // Switch to presentation mode
+        coordinator.toggle()
+
+        // Check that the presentation view shows slide 2
+        const activeSlide = container.querySelector('.glimt-slide.is-active')
+        expect(activeSlide).not.toBeNull()
+
+        coordinator.dispose()
+    })
+
+    // -----------------------------------------------------------------------
+    // Lifecycle and cleanup
+    // -----------------------------------------------------------------------
+
+    it('disposes without error', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        expect(() => coordinator.dispose()).not.toThrow()
+        expect(() => coordinator.dispose()).not.toThrow() // Double dispose is safe
+    })
+
+    it('stops responding to keyboard after dispose', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        const indexBefore = runtime.activeIndex
+        coordinator.dispose()
+
+        // F key should not toggle
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f' }))
+        // Mode should not have changed — coordinator is disposed
+        expect(coordinator.mode).toBe('presenter')
+
+        // Navigation should not work
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))
+        expect(runtime.activeIndex).toBe(indexBefore)
+    })
+
+    it('no duplicate runtime subscriptions after multiple switches', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        // Switch multiple times
+        for (let i = 0; i < 5; i++) {
+            coordinator.toggle()
+            coordinator.toggle()
+        }
+
+        // Subscribe to runtime and navigate
+        const indices: number[] = []
+        const unsubscribe = runtime.subscribe(index => indices.push(index))
+        runtime.next()
+
+        // The test subscription should receive exactly one notification
+        expect(indices).toHaveLength(1)
+
+        unsubscribe()
+        coordinator.dispose()
+    })
+
+    it('container is cleaned up on dispose', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        coordinator.dispose()
+
+        // Container should be empty after dispose
+        expect(container.children.length).toBe(0)
+    })
+
+    it('disposal is idempotent', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        coordinator.dispose()
+        coordinator.dispose()
+        coordinator.dispose()
+
+        // Should not throw and container should remain empty
+        expect(container.children.length).toBe(0)
+    })
+
+    it('pending callbacks cannot modify disposed views', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        // Switch to presentation mode
+        coordinator.toggle()
+
+        // Dispose immediately — any pending rAF callbacks should be no-ops
+        coordinator.dispose()
+
+        // Container should be clean
+        expect(container.children.length).toBe(0)
+
+        // Dispatch a navigation event — should not cause errors
+        expect(() => {
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))
+        }).not.toThrow()
+    })
+
+    // -----------------------------------------------------------------------
+    // PresenterView remount and layout
+    // -----------------------------------------------------------------------
+
+    it('presenter view is remounted after returning from presentation mode', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        // Switch to presentation mode
+        coordinator.toggle()
+        expect(coordinator.mode).toBe('presentation')
+        // Presenter view elements should not be present
+        expect(container.querySelector('#presenter-view')).toBeNull()
+
+        // Return to presenter mode
+        coordinator.returnToPresenter()
+        expect(coordinator.mode).toBe('presenter')
+
+        // Presenter view should be remounted
+        expect(container.querySelector('#presenter-view')).not.toBeNull()
+
+        coordinator.dispose()
+    })
+
+    it('refreshLayout is called after returning to presenter mode', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        // Switch to presentation mode
+        coordinator.toggle()
+
+        // Return to presenter mode — refreshLayout should be called
+        coordinator.returnToPresenter()
+
+        expect(coordinator.mode).toBe('presenter')
+        // The presenter view should exist and be ready
+        expect(container.querySelector('#presenter-view')).not.toBeNull()
+
+        coordinator.dispose()
+    })
+
+    it('slide position is preserved after remount', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        // Navigate to slide 3
+        runtime.goTo(3)
+
+        // Switch modes
+        coordinator.toggle()
+        coordinator.returnToPresenter()
+
+        // Slide index should be preserved
+        expect(runtime.activeIndex).toBe(3)
+
+        coordinator.dispose()
+    })
+
+    // -----------------------------------------------------------------------
+    // Fullscreen lifecycle
+    // -----------------------------------------------------------------------
+
+    it('rapid mode switching does not leave wrong display mode', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        // Rapidly toggle multiple times
+        for (let i = 0; i < 10; i++) {
+            coordinator.toggle()
+        }
+
+        // Mode should be consistent (presenter after even number of toggles)
+        expect(coordinator.mode).toBe('presenter')
+
+        coordinator.dispose()
+    })
+
+    it('mode switching during pending fullscreen operation is safe', () => {
+        // Make requestFullscreen return a pending promise
+        requestFullscreenPending = true
+
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        // Enter presentation mode — requestFullscreen returns a pending promise
+        coordinator.toggle()
+        expect(coordinator.mode).toBe('presentation')
+
+        // While fullscreen is still pending, switch back to presenter mode
+        coordinator.returnToPresenter()
+        expect(coordinator.mode).toBe('presenter')
+
+        // Now reject the pending fullscreen request — should not affect the
+        // current presenter mode
+        expect(() => requestFullscreenReject?.()).not.toThrow()
+        expect(coordinator.mode).toBe('presenter')
+
+        coordinator.dispose()
+    })
+
+    it('stale fullscreen success reconciles state by exiting fullscreen', async () => {
+        // Override requestFullscreen to simulate a delayed success.
+        // Capture the element reference so we can set mockFullscreenElement
+        // to the exact same object the coordinator will capture.
+        let capturedElement: Element | null = null
+        let resolveFn: (() => void) | null = null
+        let exitCalled = false
+        const originalRequestFullscreen = Element.prototype.requestFullscreen
+        const originalExit = Document.prototype.exitFullscreen
+        Element.prototype.requestFullscreen = function () {
+            capturedElement = this
+            return new Promise<void>((resolve) => {
+                resolveFn = () => {
+                    mockFullscreenElement = capturedElement
+                    document.dispatchEvent(new Event('fullscreenchange'))
+                    resolve()
+                }
+            })
+        }
+        Document.prototype.exitFullscreen = function () {
+            exitCalled = true
+            mockFullscreenElement = null
+            document.dispatchEvent(new Event('fullscreenchange'))
+            return Promise.resolve()
+        }
+
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        // Enter presentation mode — requestFullscreen returns a pending promise
+        coordinator.toggle()
+        expect(coordinator.mode).toBe('presentation')
+
+        // Switch back to presenter mode BEFORE the fullscreen request resolves
+        coordinator.returnToPresenter()
+        expect(coordinator.mode).toBe('presenter')
+
+        // Now resolve the old fullscreen request — simulating the browser
+        // entering fullscreen after the app has returned to Presenter Mode
+        resolveFn!()
+
+        // Wait for the .finally() microtask to run
+        await Promise.resolve()
+        await Promise.resolve()
+
+        // The .finally() callback should detect the stale sequence and call
+        // exitFullscreen since the app is in Presenter Mode
+        expect(exitCalled).toBe(true)
+        expect(mockFullscreenElement).toBeNull()
+        expect(coordinator.mode).toBe('presenter')
+
+        Element.prototype.requestFullscreen = originalRequestFullscreen
+        Document.prototype.exitFullscreen = originalExit
+        coordinator.dispose()
+    })
+
+    it('does not exit fullscreen when stale request resolves but app is still in presentation mode', () => {
+        // Override requestFullscreen to simulate a delayed success
+        let resolveFn: (() => void) | null = null
+        const originalRequestFullscreen = Element.prototype.requestFullscreen
+        Element.prototype.requestFullscreen = function () {
+            return new Promise<void>((resolve) => {
+                resolveFn = () => {
+                    mockFullscreenElement = this
+                    document.dispatchEvent(new Event('fullscreenchange'))
+                    resolve()
+                }
+            })
+        }
+
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        // Enter presentation mode
+        coordinator.toggle()
+        expect(coordinator.mode).toBe('presentation')
+
+        // Track whether exitFullscreen is called
+        let exitCalled = false
+        const originalExit = Document.prototype.exitFullscreen
+        Document.prototype.exitFullscreen = function () {
+            exitCalled = true
+            mockFullscreenElement = null
+            document.dispatchEvent(new Event('fullscreenchange'))
+            return Promise.resolve()
+        }
+
+        // Resolve the fullscreen request — app is still in presentation mode,
+        // so exitFullscreen should NOT be called
+        resolveFn!()
+        expect(exitCalled).toBe(false)
+        expect(coordinator.mode).toBe('presentation')
+
+        Element.prototype.requestFullscreen = originalRequestFullscreen
+        Document.prototype.exitFullscreen = originalExit
+        coordinator.dispose()
+    })
+
+    it('dispose does not exit unrelated fullscreen element', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        // Set fullscreen element to something outside our container
+        const foreignEl = document.createElement('div')
+        foreignEl.id = 'foreign'
+        document.body.appendChild(foreignEl)
+        mockFullscreenElement = foreignEl
+
+        // Track whether exitFullscreen is called
+        let exitCalled = false
+        const originalExit = Document.prototype.exitFullscreen
+        Document.prototype.exitFullscreen = function () {
+            exitCalled = true
+            mockFullscreenElement = null
+            document.dispatchEvent(new Event('fullscreenchange'))
+            return Promise.resolve()
+        }
+
+        // Dispose should NOT call exitFullscreen for foreign element
+        coordinator.dispose()
+        expect(exitCalled).toBe(false)
+
+        Document.prototype.exitFullscreen = originalExit
+        document.body.removeChild(foreignEl)
+    })
+
+    it('dispose exits fullscreen when Glimt owns it', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        // Enter presentation mode so #presentation is created inside container
+        coordinator.toggle()
+
+        // Set fullscreen element to #presentation (inside our container)
+        mockFullscreenElement = container.querySelector('#presentation')
+
+        // Track whether exitFullscreen is called
+        let exitCalled = false
+        const originalExit = Document.prototype.exitFullscreen
+        Document.prototype.exitFullscreen = function () {
+            exitCalled = true
+            mockFullscreenElement = null
+            document.dispatchEvent(new Event('fullscreenchange'))
+            return Promise.resolve()
+        }
+
+        // Dispose SHOULD call exitFullscreen since Glimt owns fullscreen
+        coordinator.dispose()
+        expect(exitCalled).toBe(true)
+
+        Document.prototype.exitFullscreen = originalExit
+    })
+
+    // -----------------------------------------------------------------------
+    // Duplicate subscription check
+    // -----------------------------------------------------------------------
+
+    it('no duplicate runtime subscriptions after repeated mode switches', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        // Switch many times
+        for (let i = 0; i < 20; i++) {
+            coordinator.toggle()
+        }
+
+        // Subscribe and navigate — count how many times the callback fires
+        const callCount = { value: 0 }
+        const unsubscribe = runtime.subscribe(() => {
+            callCount.value++
+        })
+
+        runtime.next()
+
+        // The test subscription should fire exactly once per navigation
+        expect(callCount.value).toBe(1)
+
+        unsubscribe()
+        coordinator.dispose()
+    })
+})

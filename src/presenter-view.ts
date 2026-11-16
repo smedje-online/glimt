@@ -1,0 +1,516 @@
+/**
+ * Presenter View — functional integration (0.2.4b).
+ *
+ * Connects the Presenter View layout to PresentationRuntime and rendered slide content.
+ * Displays current/next slide previews, live clock, speaker notes placeholder,
+ * and presentation progress.
+ */
+
+import { PresentationRuntime } from './runtime'
+import type { Slide } from './document'
+import type { SlideRenderer } from './renderer'
+import type { OverflowResultStore } from './overflow'
+import { SLIDE_WIDTH, SLIDE_HEIGHT } from './overflow'
+
+// ---------------------------------------------------------------------------
+// Pure calculation functions (testable without DOM)
+// ---------------------------------------------------------------------------
+
+/**
+ * Calculate the progress percentage for a given active slide index.
+ * Returns 0 for empty presentations.
+ */
+export function calculateProgress(activeIndex: number, totalSlides: number): number {
+    if (totalSlides === 0) return 0
+    const currentSlide = activeIndex + 1
+    return (currentSlide / totalSlides) * 100
+}
+
+/**
+ * Format the slide counter text using one-based numbering.
+ */
+export function formatSlideCounter(activeIndex: number, totalSlides: number): string {
+    const currentSlide = activeIndex + 1
+    return `${currentSlide} / ${totalSlides}`
+}
+
+/**
+ * Determine the next slide index, or -1 if at the end of the presentation.
+ */
+export function nextSlideIndex(activeIndex: number, totalSlides: number): number {
+    const next = activeIndex + 1
+    return next < totalSlides ? next : -1
+}
+
+// ---------------------------------------------------------------------------
+// Clock
+// ---------------------------------------------------------------------------
+
+function formatTime(date: Date): string {
+    const hours = String(date.getHours()).padStart(2, '0')
+    const minutes = String(date.getMinutes()).padStart(2, '0')
+    return `${hours}:${minutes}`
+}
+
+function startClock(element: HTMLElement, intervalMs: number = 1000): () => void {
+    element.textContent = formatTime(new Date())
+    const id = setInterval(() => {
+        element.textContent = formatTime(new Date())
+    }, intervalMs)
+    return () => clearInterval(id)
+}
+
+// ---------------------------------------------------------------------------
+// PresenterView
+// ---------------------------------------------------------------------------
+
+export class PresenterView {
+    private readonly root: HTMLElement
+    private readonly currentPreview: HTMLElement
+    private readonly nextPreview: HTMLElement
+    private readonly progressFill: HTMLElement
+    private readonly progressText: HTMLElement
+    private readonly overflowSummary: HTMLElement
+    private readonly slides: Slide[]
+    private readonly renderer: SlideRenderer
+    private readonly runtime: PresentationRuntime
+    private readonly overflowResultStore: OverflowResultStore | null
+    private readonly clearClock: () => void
+    private readonly unsubscribeRuntime: () => void
+    private unsubscribeOverflow: (() => void) | undefined
+    private resizeObserver: ResizeObserver | null = null
+    private pendingScaleFrame: number | null = null
+    private disposed = false
+
+    constructor(
+        container: HTMLElement,
+        runtime: PresentationRuntime,
+        slides: Slide[],
+        renderer: SlideRenderer,
+        overflowResultStore?: OverflowResultStore | null
+    ) {
+        this.runtime = runtime
+        this.slides = slides
+        this.renderer = renderer
+        this.overflowResultStore = overflowResultStore ?? null
+
+        this.root = this.buildLayout()
+        container.appendChild(this.root)
+
+        // Cache DOM references
+        this.currentPreview = this.root.querySelector<HTMLElement>('.pv-current-preview')!
+        this.nextPreview = this.root.querySelector<HTMLElement>('.pv-next-preview')!
+        this.progressFill = this.root.querySelector<HTMLElement>('.pv-progress-fill')!
+        this.progressText = this.root.querySelector<HTMLElement>('.pv-progress-text')!
+        this.overflowSummary = this.root.querySelector<HTMLElement>('.pv-overflow-summary')!
+
+        // Start clock
+        const clockEl = this.root.querySelector<HTMLElement>('#presenter-clock')!
+        this.clearClock = startClock(clockEl)
+
+        // Subscribe to runtime changes
+        this.unsubscribeRuntime = runtime.subscribe(() => {
+            this.updateFromRuntime()
+        })
+
+        // Subscribe to overflow result updates
+        if (this.overflowResultStore) {
+            this.unsubscribeOverflow = this.overflowResultStore.subscribe(() => {
+                this.updateOverflowWarnings()
+                this.updateOverflowSummary()
+            })
+        }
+
+        // Watch for preview panel size changes and rescale
+        this.resizeObserver = new ResizeObserver(() => {
+            this.rescalePreviews()
+        })
+        this.resizeObserver.observe(this.currentPreview)
+        this.resizeObserver.observe(this.nextPreview)
+
+        // Initial render
+        this.updateFromRuntime()
+    }
+
+    // -----------------------------------------------------------------------
+    // State updates
+    // -----------------------------------------------------------------------
+
+    private updateFromRuntime(): void {
+        if (this.disposed) return
+
+        const activeIndex = this.runtime.activeIndex
+        const totalSlides = this.runtime.totalSlides
+
+        // Update slide previews
+        this.renderSlidePreview(this.currentPreview, activeIndex)
+        this.renderNextSlidePreview(this.nextPreview, activeIndex)
+
+        // Update progress
+        this.updateProgress(activeIndex, totalSlides)
+
+        // Update overflow warnings
+        this.updateOverflowWarnings()
+        this.updateOverflowSummary()
+    }
+
+    // -----------------------------------------------------------------------
+    // Overflow warnings
+    // -----------------------------------------------------------------------
+
+    /**
+     * Update overflow warning indicators for current and next slide previews.
+     * Called on navigation and when overflow results arrive asynchronously.
+     */
+    private updateOverflowWarnings(): void {
+        if (this.disposed || !this.overflowResultStore) return
+
+        const activeIndex = this.runtime.activeIndex
+        const nextIdx = nextSlideIndex(activeIndex, this.slides.length)
+
+        this.updateOverflowWarningForPreview(this.currentPreview, activeIndex)
+        this.updateOverflowWarningForPreview(this.nextPreview, nextIdx)
+    }
+
+    /**
+     * Update the overflow warning indicator for a single preview panel.
+     */
+    private updateOverflowWarningForPreview(preview: HTMLElement, slideIndex: number): void {
+        // Remove any existing warning
+        const existing = preview.querySelector('.pv-overflow-warning')
+        if (existing) {
+            existing.remove()
+        }
+
+        // If no next slide, nothing to show
+        if (slideIndex < 0) return
+
+        const result = this.overflowResultStore!.getResult(slideIndex)
+
+        // If the slide hasn't been checked yet, do not show a warning
+        if (result === undefined) return
+
+        // If measurement was incomplete, show an incomplete indicator
+        if (result.incomplete) {
+            const warning = document.createElement('div')
+            warning.className = 'pv-overflow-warning pv-overflow-incomplete'
+            warning.textContent = '⚠ Could not check'
+            warning.setAttribute('role', 'alert')
+            warning.setAttribute('aria-label', 'Slide overflow could not be checked')
+            preview.appendChild(warning)
+            return
+        }
+
+        // If no overflow, no warning needed
+        if (!result.hasOverflow) return
+
+        // Build warning indicator
+        const warning = document.createElement('div')
+        warning.className = 'pv-overflow-warning'
+
+        const direction = result.direction ?? 'unknown'
+        let text: string
+        if (direction === 'both') {
+            text = `⚠ Overflow: ~${Math.round(result.horizontalOverflow)}px H, ~${Math.round(result.verticalOverflow)}px V`
+        } else if (direction === 'horizontal') {
+            text = `⚠ Overflow: ~${Math.round(result.horizontalOverflow)}px H`
+        } else {
+            text = `⚠ Overflow: ~${Math.round(result.verticalOverflow)}px V`
+        }
+
+        warning.textContent = text
+        warning.setAttribute('role', 'alert')
+        warning.setAttribute('aria-label', `Slide has ${direction} overflow`)
+        preview.appendChild(warning)
+    }
+
+    /**
+     * Update the global overflow summary indicator in the header.
+     * Shows a count of all slides with overflow, slides that could not be checked,
+     * or a pending status while measurements are in progress.
+     */
+    private updateOverflowSummary(): void {
+        if (this.disposed || !this.overflowResultStore) return
+
+        const totalSlides = this.slides.length
+        const checked = this.overflowResultStore.getTotalChecked()
+        const overflowCount = this.overflowResultStore.getOverflowCount()
+        const incompleteCount = this.overflowResultStore.getIncompleteCount()
+        const hasPending = this.overflowResultStore.hasPendingResults(totalSlides)
+
+        // Hide if no slides
+        if (totalSlides === 0) {
+            this.overflowSummary.style.display = 'none'
+            return
+        }
+
+        // Show pending status if no slides have been checked yet
+        if (checked === 0) {
+            this.overflowSummary.textContent = 'Checking slides…'
+            this.overflowSummary.style.display = 'block'
+            this.overflowSummary.classList.remove('pv-overflow-badge')
+            return
+        }
+
+        // If all slides checked and no overflow and no incomplete, hide the summary
+        if (!hasPending && overflowCount === 0 && incompleteCount === 0) {
+            this.overflowSummary.style.display = 'none'
+            this.overflowSummary.classList.remove('pv-overflow-badge')
+            return
+        }
+
+        // Build summary text from available information
+        let parts: string[] = []
+
+        if (overflowCount > 0) {
+            const word = overflowCount === 1 ? 'slide' : 'slides'
+            parts.push(`${overflowCount} ${word} with overflow`)
+        }
+
+        if (incompleteCount > 0) {
+            const word = incompleteCount === 1 ? 'slide' : 'slides'
+            parts.push(`${incompleteCount} ${word} incomplete`)
+        }
+
+        // No overflow yet, but still checking — show pending status without a warning
+        if (parts.length === 0 && hasPending) {
+            this.overflowSummary.textContent = 'Checking slides…'
+            this.overflowSummary.style.display = 'block'
+            this.overflowSummary.classList.remove('pv-overflow-badge')
+            return
+        }
+
+        let text = parts.join(', ')
+
+        // Add pending indicator if checking is still in progress
+        if (hasPending) {
+            text += ' …'
+        }
+
+        this.overflowSummary.textContent = text
+        this.overflowSummary.style.display = 'block'
+        this.overflowSummary.classList.add('pv-overflow-badge')
+    }
+
+    private renderSlidePreview(container: HTMLElement, index: number): void {
+        if (index < 0 || index >= this.slides.length) {
+            container.innerHTML = ''
+            return
+        }
+
+        const slide = this.slides[index]
+        const html = this.renderer.render(slide.renderedMarkdown)
+
+        // Wrap rendered content in a scalable container.
+        // The inner slide is rendered at a fixed logical size (1280x720) matching
+        // the aspect ratio used by the audience view, then scaled to fit the preview.
+        container.innerHTML = ''
+        const wrapper = document.createElement('div')
+        wrapper.className = 'pv-slide-wrapper'
+        wrapper.innerHTML = `<div class="pv-slide-content">${html}</div>`
+        container.appendChild(wrapper)
+
+        // Scale to fit the preview panel — schedule a coalesced rAF
+        // that will scale both previews together.
+        this.scheduleScalePreviews()
+    }
+
+    private renderNextSlidePreview(container: HTMLElement, activeIndex: number): void {
+        const nextIndex = nextSlideIndex(activeIndex, this.slides.length)
+
+        if (nextIndex === -1) {
+            // End of presentation placeholder
+            container.innerHTML = ''
+            const placeholder = document.createElement('div')
+            placeholder.className = 'pv-end-placeholder'
+            placeholder.textContent = 'End of Presentation'
+            container.appendChild(placeholder)
+            return
+        }
+
+        this.renderSlidePreview(container, nextIndex)
+    }
+
+    private updateProgress(activeIndex: number, totalSlides: number): void {
+        const progress = calculateProgress(activeIndex, totalSlides)
+        const counter = formatSlideCounter(activeIndex, totalSlides)
+
+        this.progressFill.style.width = `${progress}%`
+        this.progressText.textContent = counter
+        const currentSlide = activeIndex + 1
+        this.progressText.setAttribute('aria-label', `Slide ${currentSlide} of ${totalSlides}`)
+    }
+
+    /**
+     * Schedule a single coalesced layout update that rescales both preview panels together.
+     * Repeated calls cancel the pending frame and schedule a new one, ensuring only one
+     * rAF callback fires.
+     */
+    private scheduleScalePreviews(): void {
+        // Cancel any pending frame to coalesce repeated calls into one
+        if (this.pendingScaleFrame !== null) {
+            cancelAnimationFrame(this.pendingScaleFrame)
+            this.pendingScaleFrame = null
+        }
+
+        this.pendingScaleFrame = requestAnimationFrame(() => {
+            if (this.disposed) return
+            this.pendingScaleFrame = null
+            this.applyScaleToPreviews()
+        })
+    }
+
+    /**
+     * Apply scaling to both preview panels using offset dimensions (not getBoundingClientRect)
+     * so that CSS transforms are not included in the measurement.
+     * This makes scaling idempotent: repeated calls with unchanged container dimensions
+     * produce the same scale value.
+     */
+    private applyScaleToPreviews(): void {
+        if (this.disposed) return
+        this.scalePreviewPanel(this.currentPreview)
+        this.scalePreviewPanel(this.nextPreview)
+    }
+
+    /**
+     * Scale a single preview panel's slide content to fit the panel.
+     * Uses the CSS-defined logical slide dimensions (1280x720) rather than
+     * offsetWidth/offsetHeight, which can be constrained by the flexbox parent
+     * wrapper and produce incorrect scale values.
+     */
+    private scalePreviewPanel(container: HTMLElement): void {
+        const slideEl = container.querySelector<HTMLElement>('.pv-slide-content')
+        if (!slideEl) return
+
+        // Use offset dimensions for the container (excludes CSS transforms)
+        const containerWidth = container.offsetWidth
+        const containerHeight = container.offsetHeight
+
+        if (containerWidth === 0 || containerHeight === 0) return
+
+        // Use the CSS-defined logical slide dimensions instead of measuring
+        // the element, whose offsetWidth/offsetHeight can be constrained by
+        // the flexbox parent wrapper.
+        const scaleX = containerWidth / SLIDE_WIDTH
+        const scaleY = containerHeight / SLIDE_HEIGHT
+        const scale = Math.min(scaleX, scaleY)
+
+        slideEl.style.transformOrigin = 'center center'
+        slideEl.style.transform = `scale(${scale})`
+    }
+
+    /**
+     * Rescale both preview panels when their size changes (e.g. window resize).
+     * Schedules a single coalesced rAF that handles both previews together.
+     */
+    private rescalePreviews(): void {
+        if (this.disposed) return
+        const currentWrapper = this.currentPreview.querySelector('.pv-slide-wrapper')
+        const nextWrapper = this.nextPreview.querySelector('.pv-slide-wrapper')
+        if (currentWrapper || nextWrapper) {
+            this.scheduleScalePreviews()
+        }
+    }
+
+    /**
+     * Public method to force a layout recalculation of both preview panels.
+     * Used by the PresentationModeCoordinator after returning from fullscreen
+     * to ensure slide previews are correctly scaled immediately.
+     */
+    refreshLayout(): void {
+        if (this.disposed) return
+        this.rescalePreviews()
+    }
+
+    // -----------------------------------------------------------------------
+    // Layout construction
+    // -----------------------------------------------------------------------
+
+    private buildLayout(): HTMLElement {
+        const wrapper = document.createElement('div')
+        wrapper.id = 'presenter-view'
+
+        wrapper.innerHTML = `
+          <header class="pv-header">
+            <div class="pv-header-left">
+              <div class="pv-brand">Glimt</div>
+              <div class="pv-overflow-summary" style="display:none"></div>
+            </div>
+            <div class="pv-controls">
+              <span class="pv-control" aria-label="Overview" title="Overview">⊞</span>
+              <span class="pv-control" aria-label="Minimize" title="Minimize">—</span>
+              <span class="pv-control" aria-label="Maximize" title="Maximize / Restore">□</span>
+              <span class="pv-control pv-control-close" aria-label="Close" title="Close presentation">✕</span>
+              <span class="pv-control pv-control-end" aria-label="End" title="End presentation">⏹</span>
+            </div>
+          </header>
+
+          <section class="pv-previews">
+            <div class="pv-preview">
+              <div class="pv-preview-label">Current Slide</div>
+              <div class="pv-preview-content pv-current-preview"></div>
+            </div>
+            <div class="pv-preview">
+              <div class="pv-preview-label">Next Slide</div>
+              <div class="pv-preview-content pv-next-preview"></div>
+            </div>
+          </section>
+
+          <section class="pv-bottom-panels">
+            <div class="pv-clock-panel">
+              <div class="pv-clock-label">Time Management</div>
+              <div id="presenter-clock" class="pv-clock" aria-live="polite">--:--</div>
+              <div class="pv-clock-spacer"></div>
+            </div>
+            <div class="pv-notes-panel">
+              <div class="pv-notes-label">Speaker Notes</div>
+              <div class="pv-notes-content">
+                <p>These are placeholder speaker notes for the current slide.</p>
+                <p>Use this space to add reminders, key points, or talking notes that only the presenter can see.</p>
+                <p>The notes panel supports vertical scrolling for longer content and prioritizes readability at a distance.</p>
+                <p>Speaker note extraction from Markdown is not yet implemented — this is a layout prototype.</p>
+                <p>Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris.</p>
+                <p>Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident.</p>
+                <p>Sunt in culpa qui officia deserunt mollit anim id est laborum. Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium.</p>
+                <p>Nemo enim ipsam voluptatem quia voluptas sit aspernatur aut odit aut fugit, sed quia consequuntur magni dolores eos qui ratione voluptatem sequi nesciunt.</p>
+              </div>
+            </div>
+          </section>
+
+          <footer class="pv-progress">
+            <div class="pv-progress-bar">
+              <div class="pv-progress-fill" style="width: 0"></div>
+            </div>
+            <div class="pv-progress-text" aria-label="Slide 0 of 0">0 / 0</div>
+          </footer>
+        `
+
+        return wrapper
+    }
+
+    // -----------------------------------------------------------------------
+    // Cleanup
+    // -----------------------------------------------------------------------
+
+    dispose(): void {
+        if (this.disposed) return
+        this.disposed = true
+
+        this.clearClock()
+        this.unsubscribeRuntime()
+        if (this.unsubscribeOverflow) {
+            this.unsubscribeOverflow()
+        }
+        if (this.resizeObserver) {
+            this.resizeObserver.disconnect()
+            this.resizeObserver = null
+        }
+        if (this.pendingScaleFrame !== null) {
+            cancelAnimationFrame(this.pendingScaleFrame)
+            this.pendingScaleFrame = null
+        }
+        if (this.root.parentNode) {
+            this.root.parentNode.removeChild(this.root)
+        }
+    }
+}
