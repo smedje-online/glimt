@@ -1,17 +1,21 @@
 /**
- * Presenter View styles — visual prototype (0.2.4a).
+ * Presenter View styles — two-column layout (0.3A.1).
  *
- * Uses CSS Grid and Flexbox for a responsive layout.
+ * Left column (2/3): Current Slide at top with 16:9 aspect ratio,
+ * Speaker Notes below filling remaining vertical space.
+ * Right column (1/3): Next Slide at top with 16:9 aspect ratio,
+ * Clock below, then Presenter Toolbar centered.
+ *
  * Scoped under #presenter-view to avoid conflicts with presentation styles.
  */
 
 /* ---------------------------------------------------------------------------
-   Root container
+   Root container — 3-row grid: header, columns, progress
    ------------------------------------------------------------------------ */
 
 #presenter-view {
     display: grid;
-    grid-template-rows: auto 1fr 1fr auto;
+    grid-template-rows: auto 1fr auto;
     grid-template-columns: 1fr;
     gap: 12px;
     padding: 12px;
@@ -100,14 +104,41 @@
 }
 
 /* ---------------------------------------------------------------------------
-   Slide previews
+   Two-column layout
    ------------------------------------------------------------------------ */
 
-.pv-previews {
+.pv-columns {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 2fr 1fr;
     gap: 12px;
+    min-height: 0;
 }
+
+/* ---------------------------------------------------------------------------
+   Left column — Current Slide + Speaker Notes
+   ------------------------------------------------------------------------ */
+
+.pv-column-left {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+}
+
+/* ---------------------------------------------------------------------------
+   Right column — Next Slide + Clock + Toolbar
+   ------------------------------------------------------------------------ */
+
+.pv-column-right {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    align-items: center;
+}
+
+/* ---------------------------------------------------------------------------
+   Slide previews
+   ------------------------------------------------------------------------ */
 
 .pv-preview {
     display: flex;
@@ -115,6 +146,35 @@
     background: #16213e;
     border-radius: 8px;
     overflow: hidden;
+    width: 100%;
+}
+
+/* In the left column, the preview (Current Slide) is constrained to about 55% of the
+ * left column height so Speaker Notes gets room. The preview content fills the available
+ * space without forcing a 16:9 ratio — the JavaScript scalePreviewPanel() method scales
+ * the actual slide (1280×720, 16:9) to fit within both the available width and height,
+ * centered via .pv-slide-wrapper flexbox centering. */
+.pv-column-left > .pv-preview {
+    flex-shrink: 0;
+    flex-basis: 55%;
+    max-height: 55%;
+}
+
+.pv-column-left > .pv-preview > .pv-preview-content {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+}
+
+/* In the right column, the preview (Next Slide) also uses a fixed 16:9 aspect ratio,
+ * independent of the left column's height. */
+.pv-column-right > .pv-preview {
+    flex-shrink: 0;
+}
+
+.pv-column-right > .pv-preview > .pv-preview-content {
+    aspect-ratio: 16 / 9;
+    flex: none;
 }
 
 .pv-preview-label {
@@ -128,7 +188,6 @@
 }
 
 .pv-preview-content {
-    flex: 1;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -252,17 +311,8 @@
 }
 
 /* ---------------------------------------------------------------------------
-   Bottom panels (clock + notes)
+   Clock panel — in right column, below Next Slide
    ------------------------------------------------------------------------ */
-
-.pv-bottom-panels {
-    display: grid;
-    grid-template-columns: 1fr 2fr;
-    gap: 12px;
-    min-height: 0;
-}
-
-/* Clock panel */
 
 .pv-clock-panel {
     display: flex;
@@ -272,6 +322,8 @@
     background: #16213e;
     border-radius: 8px;
     overflow: hidden;
+    width: 100%;
+    flex-shrink: 0;
 }
 
 .pv-clock-label {
@@ -283,12 +335,11 @@
     color: #888;
     background: #0f1a30;
     flex-shrink: 0;
-    /* Stretch to full panel width, matching the Speaker Notes header */
     align-self: stretch;
 }
 
 .pv-clock {
-    font-size: 64px;
+    font-size: 48px;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
     color: #ffffff;
@@ -297,12 +348,9 @@
     padding: 12px;
 }
 
-/* Reserved space below the clock for future Presenter View features */
-.pv-clock-spacer {
-    flex: 1;
-}
-
-/* Notes panel */
+/* ---------------------------------------------------------------------------
+   Notes panel — in left column, below Current Slide, fills remaining space
+   ------------------------------------------------------------------------ */
 
 .pv-notes-panel {
     display: flex;
@@ -310,6 +358,8 @@
     background: #16213e;
     border-radius: 8px;
     overflow: hidden;
+    flex: 1;
+    min-height: 0;
 }
 
 .pv-notes-label {
@@ -378,12 +428,96 @@
 }
 
 /* ---------------------------------------------------------------------------
+   Presenter Toolbar (0.3) — centered in right column, below clock
+   ------------------------------------------------------------------------ */
+
+#presenter-toolbar {
+    justify-self: center;
+    width: fit-content;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 16px;
+    margin-top: auto;
+    background: #505D70;
+    border-radius: 10px;
+    user-select: none;
+    flex-shrink: 0;
+}
+
+.pv-toolbar-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: #e0e0e0;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+    font-family: inherit;
+}
+
+.pv-toolbar-btn:hover:not(:disabled) {
+    background: #4a5a72;
+    color: #ffffff;
+}
+
+.pv-toolbar-btn:focus-visible {
+    outline: 2px solid #7aa2f7;
+    outline-offset: 2px;
+}
+
+.pv-toolbar-btn:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.pv-toolbar-btn-nav {
+    width: 48px;
+    height: 48px;
+}
+
+/* SVG outline icons — consistent size and stroke */
+.pv-toolbar-icon {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+}
+
+.pv-toolbar-btn-nav .pv-toolbar-icon {
+    width: 24px;
+    height: 24px;
+}
+
+.pv-toolbar-separator {
+    width: 1px;
+    height: 28px;
+    background: #3a4456;
+    margin: 0 4px;
+}
+
+/* Disabled placeholder buttons — visually dimmed */
+.pv-toolbar-btn-disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.pv-toolbar-btn-disabled:hover {
+    background: #3a4456;
+    color: #e0e0e0;
+}
+
+/* ---------------------------------------------------------------------------
    Responsive layout — laptop and smaller
    ------------------------------------------------------------------------ */
 
 @media (max-width: 1024px) {
     .pv-clock {
-        font-size: 48px;
+        font-size: 40px;
     }
 
     .pv-notes-content {
@@ -397,34 +531,37 @@
         padding: 8px;
     }
 
-    .pv-previews {
+    /* Stack columns vertically on narrow screens */
+    .pv-columns {
         grid-template-columns: 1fr;
     }
 
-    .pv-bottom-panels {
-        grid-template-columns: 1fr;
+    .pv-column-left {
+        min-height: 0;
+    }
+
+    .pv-column-right {
+        align-items: center;
+    }
+
+    /* In stacked mode, notes get a fixed min-height instead of flex: 1 */
+    .pv-notes-panel {
+        flex: none;
+        min-height: 150px;
     }
 
     .pv-clock {
-        font-size: 48px;
+        font-size: 40px;
     }
 
     .pv-notes-content {
         font-size: 20px;
     }
-
-    .pv-clock-panel {
-        min-height: 100px;
-    }
-
-    .pv-notes-panel {
-        min-height: 150px;
-    }
 }
 
 @media (max-width: 480px) {
     .pv-clock {
-        font-size: 36px;
+        font-size: 32px;
     }
 
     .pv-notes-content {

@@ -11,6 +11,7 @@ import type { Slide } from './document'
 import type { SlideRenderer } from './renderer'
 import type { OverflowResultStore } from './overflow'
 import { SLIDE_WIDTH, SLIDE_HEIGHT } from './overflow'
+import { PresenterToolbar } from './presenter-toolbar'
 
 // ---------------------------------------------------------------------------
 // Pure calculation functions (testable without DOM)
@@ -71,6 +72,7 @@ export class PresenterView {
     private readonly progressFill: HTMLElement
     private readonly progressText: HTMLElement
     private readonly overflowSummary: HTMLElement
+    private readonly toolbar: PresenterToolbar
     private readonly slides: Slide[]
     private readonly renderer: SlideRenderer
     private readonly runtime: PresentationRuntime
@@ -103,6 +105,10 @@ export class PresenterView {
         this.progressFill = this.root.querySelector<HTMLElement>('.pv-progress-fill')!
         this.progressText = this.root.querySelector<HTMLElement>('.pv-progress-text')!
         this.overflowSummary = this.root.querySelector<HTMLElement>('.pv-overflow-summary')!
+
+        // Create the toolbar — it appends itself to the right column
+        const rightColumn = this.root.querySelector<HTMLElement>('.pv-column-right')!
+        this.toolbar = new PresenterToolbar(rightColumn, runtime)
 
         // Start clock
         const clockEl = this.root.querySelector<HTMLElement>('#presenter-clock')!
@@ -445,37 +451,40 @@ export class PresenterView {
             </div>
           </header>
 
-          <section class="pv-previews">
-            <div class="pv-preview">
-              <div class="pv-preview-label">Current Slide</div>
-              <div class="pv-preview-content pv-current-preview"></div>
-            </div>
-            <div class="pv-preview">
-              <div class="pv-preview-label">Next Slide</div>
-              <div class="pv-preview-content pv-next-preview"></div>
-            </div>
-          </section>
-
-          <section class="pv-bottom-panels">
-            <div class="pv-clock-panel">
-              <div class="pv-clock-label">Time Management</div>
-              <div id="presenter-clock" class="pv-clock" aria-live="polite">--:--</div>
-              <div class="pv-clock-spacer"></div>
-            </div>
-            <div class="pv-notes-panel">
-              <div class="pv-notes-label">Speaker Notes</div>
-              <div class="pv-notes-content">
-                <p>These are placeholder speaker notes for the current slide.</p>
-                <p>Use this space to add reminders, key points, or talking notes that only the presenter can see.</p>
-                <p>The notes panel supports vertical scrolling for longer content and prioritizes readability at a distance.</p>
-                <p>Speaker note extraction from Markdown is not yet implemented — this is a layout prototype.</p>
-                <p>Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris.</p>
-                <p>Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident.</p>
-                <p>Sunt in culpa qui officia deserunt mollit anim id est laborum. Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium.</p>
-                <p>Nemo enim ipsam voluptatem quia voluptas sit aspernatur aut odit aut fugit, sed quia consequuntur magni dolores eos qui ratione voluptatem sequi nesciunt.</p>
+          <div class="pv-columns">
+            <!-- Left column (2/3 width): Current Slide + Speaker Notes -->
+            <div class="pv-column-left">
+              <div class="pv-preview">
+                <div class="pv-preview-label">Current Slide</div>
+                <div class="pv-preview-content pv-current-preview"></div>
+              </div>
+              <div class="pv-notes-panel">
+                <div class="pv-notes-label">Speaker Notes</div>
+                <div class="pv-notes-content">
+                  <p>These are placeholder speaker notes for the current slide.</p>
+                  <p>Use this space to add reminders, key points, or talking notes that only the presenter can see.</p>
+                  <p>The notes panel supports vertical scrolling for longer content and prioritizes readability at a distance.</p>
+                  <p>Speaker note extraction from Markdown is not yet implemented — this is a layout prototype.</p>
+                  <p>Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris.</p>
+                  <p>Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident.</p>
+                  <p>Sunt in culpa qui officia deserunt mollit anim id est laborum. Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium.</p>
+                  <p>Nemo enim ipsam voluptatem quia voluptas sit aspernatur aut odit aut fugit, sed quia consequuntur magni dolores eos qui ratione voluptatem sequi nesciunt.</p>
+                </div>
               </div>
             </div>
-          </section>
+
+            <!-- Right column (1/3 width): Next Slide + Clock + Toolbar -->
+            <div class="pv-column-right">
+              <div class="pv-preview">
+                <div class="pv-preview-label">Next Slide</div>
+                <div class="pv-preview-content pv-next-preview"></div>
+              </div>
+              <div class="pv-clock-panel">
+                <div class="pv-clock-label">Time Management</div>
+                <div id="presenter-clock" class="pv-clock" aria-live="polite">--:--</div>
+              </div>
+            </div>
+          </div>
 
           <footer class="pv-progress">
             <div class="pv-progress-bar">
@@ -501,6 +510,7 @@ export class PresenterView {
         if (this.unsubscribeOverflow) {
             this.unsubscribeOverflow()
         }
+        this.toolbar.dispose()
         if (this.resizeObserver) {
             this.resizeObserver.disconnect()
             this.resizeObserver = null
