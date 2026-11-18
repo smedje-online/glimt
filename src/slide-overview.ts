@@ -23,6 +23,7 @@
 import { PresentationRuntime } from './runtime'
 import type { Slide } from './document'
 import type { SlideRenderer } from './renderer'
+import type { OverflowResultStore } from './overflow'
 import { SLIDE_WIDTH, SLIDE_HEIGHT } from './overflow'
 
 // ---------------------------------------------------------------------------
@@ -37,6 +38,7 @@ export class SlideOverview {
     private readonly renderer: SlideRenderer
     private readonly onClose: () => void
     private readonly onNavigate: (index: number) => void
+    private readonly overflowResultStore: OverflowResultStore | null
 
     // Selection state — local to the overview, independent of runtime
     private selectedIndex: number
@@ -51,6 +53,12 @@ export class SlideOverview {
 
     // Runtime subscription for active-slide highlight updates
     private unsubscribeRuntime: (() => void) | null = null
+
+    // Runtime subscription for visibility changes
+    private unsubscribeVisibility: (() => void) | null = null
+
+    // Overflow subscription for overflow badge updates
+    private unsubscribeOverflow: (() => void) | null = null
 
     // Previously focused element — restored when closing
     private previouslyFocused: HTMLElement | null = null
@@ -67,13 +75,15 @@ export class SlideOverview {
         slides: Slide[],
         renderer: SlideRenderer,
         onClose: () => void,
-        onNavigate: (index: number) => void
+        onNavigate: (index: number) => void,
+        overflowResultStore?: OverflowResultStore | null
     ) {
         this.runtime = runtime
         this.slides = slides
         this.renderer = renderer
         this.onClose = onClose
         this.onNavigate = onNavigate
+        this.overflowResultStore = overflowResultStore ?? null
         this.selectedIndex = runtime.activeIndex
 
         // Remember currently focused element for restoration on close
@@ -98,6 +108,22 @@ export class SlideOverview {
         this.unsubscribeRuntime = runtime.subscribe(() => {
             this.updateActiveHighlight()
         })
+
+        // Subscribe to visibility changes for hidden-slide indicators
+        this.unsubscribeVisibility = runtime.subscribeVisibility(() => {
+            this.updateHiddenIndicators()
+        })
+
+        // Initial hidden indicators
+        this.updateHiddenIndicators()
+
+        // Initial overflow indicators
+        if (this.overflowResultStore) {
+            this.updateOverflowIndicators()
+            this.unsubscribeOverflow = this.overflowResultStore.subscribe(() => {
+                this.updateOverflowIndicators()
+            })
+        }
 
         // Scale thumbnails to fit their containers
         this.scheduleScaleThumbnails()
@@ -147,6 +173,62 @@ export class SlideOverview {
         }
     }
 
+    /**
+     * Update hidden-slide indicators on thumbnails.
+     */
+    updateHiddenIndicators(): void {
+        if (this.disposed) return
+
+        for (let i = 0; i < this.thumbnailEls.length; i++) {
+            const el = this.thumbnailEls[i]
+            const isHidden = this.runtime.isSlideHidden(i)
+            el.classList.toggle('so-thumbnail-hidden', isHidden)
+
+            // Disable navigation to hidden slides
+            const btn = this.getThumbnailButton(el) as HTMLButtonElement
+            if (isHidden) {
+                btn.disabled = true
+                btn.setAttribute('aria-disabled', 'true')
+            } else {
+                btn.disabled = false
+                btn.removeAttribute('aria-disabled')
+            }
+
+            // Update visibility toggle button — icon indicates the action performed
+            const visBtn = el.querySelector<HTMLButtonElement>('.so-thumbnail-visibility-btn')
+            if (visBtn) {
+                if (isHidden) {
+                    visBtn.setAttribute('aria-label', `Show slide ${i + 1}`)
+                    visBtn.title = `Show slide ${i + 1}`
+                    visBtn.innerHTML = `
+                        <svg class="so-visibility-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                    `
+                } else {
+                    visBtn.setAttribute('aria-label', `Hide slide ${i + 1}`)
+                    visBtn.title = `Hide slide ${i + 1}`
+                    visBtn.innerHTML = `
+                        <svg class="so-visibility-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                    `
+
+                    // Disable hide button if this is the last visible slide
+                    const visibleCount = this.runtime.totalSlides - this.runtime.hiddenIndices.length
+                    if (visibleCount <= 1) {
+                        visBtn.disabled = true
+                        visBtn.setAttribute('aria-disabled', 'true')
+                        visBtn.title = `Cannot hide last visible slide`
+                    } else {
+                        visBtn.disabled = false
+                        visBtn.removeAttribute('aria-disabled')
+                    }
+                }
+            }
+        }
+
+        // Refresh the focusable elements cache so Tab/Shift+Tab navigation
+        // reflects the current enabled/disabled state of controls.
+        this.collectFocusableElements()
+    }
+
     // -----------------------------------------------------------------------
     // Thumbnail rendering
     // -----------------------------------------------------------------------
@@ -188,14 +270,68 @@ export class SlideOverview {
 
         listItem.appendChild(button)
 
-        // Slide number badge — placed below the thumbnail, outside the button,
-        // so it never overlaps slide content.
+        // Footer area below the thumbnail preview — flex layout with slide number
+        // on the left, overflow badge in the middle, and visibility toggle button on the right.
+        const footer = document.createElement('div')
+        footer.className = 'so-thumbnail-footer'
+
+        // Slide number badge — left side of footer
         const badge = document.createElement('span')
         badge.className = 'so-thumbnail-badge'
         badge.textContent = String(index + 1)
-        listItem.appendChild(badge)
+        footer.appendChild(badge)
+
+        // Overflow indicator — middle of footer, hidden by default
+        const overflowBadge = document.createElement('span')
+        overflowBadge.className = 'so-thumbnail-overflow-badge'
+        overflowBadge.style.display = 'none'
+        overflowBadge.setAttribute('aria-label', 'Slide has content overflow')
+        overflowBadge.textContent = 'Overflow'
+        footer.appendChild(overflowBadge)
+
+        // Visibility toggle button — eye/eye-off icon, right side of footer
+        const visibilityBtn = document.createElement('button')
+        visibilityBtn.type = 'button'
+        visibilityBtn.className = 'so-thumbnail-visibility-btn'
+        visibilityBtn.setAttribute('aria-label', `Hide slide ${index + 1}`)
+        visibilityBtn.title = `Hide slide ${index + 1}`
+        visibilityBtn.innerHTML = `
+            <svg class="so-visibility-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+        `
+        visibilityBtn.addEventListener('click', (e) => {
+            e.stopPropagation()
+            this.toggleVisibility(index)
+        })
+        footer.appendChild(visibilityBtn)
+
+        listItem.appendChild(footer)
 
         return listItem
+    }
+
+    /**
+     * Update overflow indicators on thumbnails.
+     */
+    updateOverflowIndicators(): void {
+        if (this.disposed || !this.overflowResultStore) return
+
+        for (let i = 0; i < this.thumbnailEls.length; i++) {
+            const el = this.thumbnailEls[i]
+            const overflowBadge = el.querySelector<HTMLElement>('.so-thumbnail-overflow-badge')
+            if (!overflowBadge) continue
+
+            const result = this.overflowResultStore.getResult(i)
+
+            // Show badge only if the slide has been checked and has overflow
+            if (result && result.hasOverflow && !result.incomplete) {
+                overflowBadge.style.display = ''
+                const direction = result.direction ?? 'unknown'
+                overflowBadge.setAttribute('aria-label', `Slide has ${direction} overflow`)
+                overflowBadge.title = `${direction} overflow`
+            } else {
+                overflowBadge.style.display = 'none'
+            }
+        }
     }
 
     // -----------------------------------------------------------------------
@@ -242,6 +378,25 @@ export class SlideOverview {
         return thumb.querySelector<HTMLElement>('.so-thumbnail-btn')!
     }
 
+    /**
+     * Toggle visibility of a slide without navigating or closing the overlay.
+     */
+    private toggleVisibility(index: number): void {
+        if (this.disposed) return
+
+        if (this.runtime.isSlideHidden(index)) {
+            this.runtime.showSlide(index)
+        } else {
+            const success = this.runtime.hideSlide(index)
+            if (!success) {
+                // Failed to hide — likely the last visible slide
+                return
+            }
+        }
+        // Update indicators (runtime visibility listener will also trigger this)
+        this.updateHiddenIndicators()
+    }
+
     // -----------------------------------------------------------------------
     // Navigation
     // -----------------------------------------------------------------------
@@ -249,9 +404,14 @@ export class SlideOverview {
     /**
      * Navigate to the given slide and close the overlay.
      * Calls onClose() after dispose() so PresenterView clears its reference.
+     * Does not navigate to hidden slides.
      */
     private navigateAndClose(index: number): void {
         if (this.disposed) return
+        // Do not navigate to hidden slides
+        if (this.runtime.isSlideHidden(index)) {
+            return
+        }
         this.onNavigate(index)
         this.dispose()
         // Notify owner after dispose so PresenterView clears its reference
@@ -339,9 +499,23 @@ export class SlideOverview {
 
                 case 'Enter':
                 case ' ':
-                    // Activate the selected slide. navigateAndClose is idempotent
-                    // (checks disposed flag), so a duplicate call from the button's
-                    // native click handler is harmless.
+                    // Rely on native HTML button activation for visibility buttons, the Close
+                    // button, and thumbnail navigation buttons. Browsers fire click events on
+                    // focused buttons when Enter/Space is pressed, so we must NOT manually invoke
+                    // their handlers here — that would cause double activation.
+                    // Only activate the selected slide when focus is on the overview grid itself.
+                    const focused = document.activeElement
+                    if (focused instanceof HTMLElement) {
+                        // If focus is on a button, let native activation handle it.
+                        // Do NOT call preventDefault() — the browser needs to fire the click event.
+                        if (focused.classList.contains('so-thumbnail-visibility-btn')
+                            || focused.classList.contains('so-close-btn')
+                            || focused.classList.contains('so-thumbnail-btn')) {
+                            break
+                        }
+                    }
+
+                    // Focus is on the overview grid or elsewhere — navigate to selected slide
                     event.preventDefault()
                     this.navigateAndClose(this.selectedIndex)
                     break
@@ -390,18 +564,24 @@ export class SlideOverview {
 
     /**
      * Collect all focusable elements within the overlay for Tab trapping.
+     * Includes close button, thumbnail navigation buttons, and visibility toggle buttons.
+     * Disabled controls are excluded.
      */
     private collectFocusableElements(): void {
-        // Focusable elements: close button and all thumbnail buttons
         this.focusableEls = []
         const closeBtn = this.root.querySelector<HTMLElement>('.so-close-btn')
         if (closeBtn) {
             this.focusableEls.push(closeBtn)
         }
         for (const thumb of this.thumbnailEls) {
-            const btn = this.getThumbnailButton(thumb)
-            if (typeof btn.focus === 'function') {
+            const btn = this.getThumbnailButton(thumb) as HTMLButtonElement
+            if (typeof btn.focus === 'function' && !btn.disabled) {
                 this.focusableEls.push(btn)
+            }
+            // Include visibility toggle buttons in focus trap
+            const visBtn = thumb.querySelector<HTMLButtonElement>('.so-thumbnail-visibility-btn')
+            if (visBtn && !visBtn.disabled) {
+                this.focusableEls.push(visBtn)
             }
         }
     }
@@ -538,6 +718,16 @@ export class SlideOverview {
         if (this.unsubscribeRuntime) {
             this.unsubscribeRuntime()
             this.unsubscribeRuntime = null
+        }
+
+        if (this.unsubscribeVisibility) {
+            this.unsubscribeVisibility()
+            this.unsubscribeVisibility = null
+        }
+
+        if (this.unsubscribeOverflow) {
+            this.unsubscribeOverflow()
+            this.unsubscribeOverflow = null
         }
 
         if (this.resizeObserver) {

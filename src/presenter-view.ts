@@ -80,6 +80,7 @@ export class PresenterView {
     private readonly overflowResultStore: OverflowResultStore | null
     private readonly clearClock: () => void
     private readonly unsubscribeRuntime: () => void
+    private readonly unsubscribeVisibility: () => void
     private unsubscribeOverflow: (() => void) | undefined
     private resizeObserver: ResizeObserver | null = null
     private pendingScaleFrame: number | null = null
@@ -145,6 +146,11 @@ export class PresenterView {
             this.updateFromRuntime()
         })
 
+        // Subscribe to visibility changes (hide/show slides)
+        this.unsubscribeVisibility = runtime.subscribeVisibility(() => {
+            this.updateFromVisibility()
+        })
+
         // Subscribe to overflow result updates
         if (this.overflowResultStore) {
             this.unsubscribeOverflow = this.overflowResultStore.subscribe(() => {
@@ -184,6 +190,21 @@ export class PresenterView {
         // Update overflow warnings
         this.updateOverflowWarnings()
         this.updateOverflowSummary()
+    }
+
+    // -----------------------------------------------------------------------
+    // Visibility updates
+    // -----------------------------------------------------------------------
+
+    private updateFromVisibility(): void {
+        if (this.disposed) return
+
+        const activeIndex = this.runtime.activeIndex
+
+        // Update hidden indicator on current preview
+        this.updateHiddenIndicator(this.currentPreview, activeIndex)
+        // Update next slide preview — it may need to skip hidden slides
+        this.renderNextSlidePreview(this.nextPreview, activeIndex)
     }
 
     // -----------------------------------------------------------------------
@@ -342,13 +363,43 @@ export class PresenterView {
         wrapper.innerHTML = `<div class="pv-slide-content">${html}</div>`
         container.appendChild(wrapper)
 
+        // Update hidden indicator for this slide
+        this.updateHiddenIndicator(container, index)
+
         // Scale to fit the preview panel — schedule a coalesced rAF
         // that will scale both previews together.
         this.scheduleScalePreviews()
     }
 
+    /**
+     * Update the hidden indicator overlay on a preview container.
+     * Shows an overlay when the slide is hidden, removes it when visible.
+     */
+    private updateHiddenIndicator(container: HTMLElement, index: number): void {
+        // Remove existing indicator
+        const existing = container.querySelector('.pv-hidden-indicator')
+        if (existing) {
+            existing.remove()
+        }
+
+        if (!this.runtime.isSlideHidden(index)) {
+            return
+        }
+
+        // Add hidden indicator overlay
+        const indicator = document.createElement('div')
+        indicator.className = 'pv-hidden-indicator'
+        indicator.setAttribute('aria-label', 'Slide is hidden')
+        indicator.innerHTML = `
+            <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+            <span>Hidden</span>
+        `
+        container.appendChild(indicator)
+    }
+
     private renderNextSlidePreview(container: HTMLElement, activeIndex: number): void {
-        const nextIndex = nextSlideIndex(activeIndex, this.slides.length)
+        // Find the next visible slide, skipping hidden ones
+        const nextIndex = this.findNextVisibleSlide(activeIndex)
 
         if (nextIndex === -1) {
             // End of presentation placeholder
@@ -361,6 +412,21 @@ export class PresenterView {
         }
 
         this.renderSlidePreview(container, nextIndex)
+    }
+
+    /**
+     * Find the next visible slide after the given index, skipping hidden slides.
+     * Returns -1 if no visible slide exists forward.
+     */
+    private findNextVisibleSlide(activeIndex: number): number {
+        let next = activeIndex + 1
+        while (next < this.slides.length) {
+            if (!this.runtime.isSlideHidden(next)) {
+                return next
+            }
+            next++
+        }
+        return -1
     }
 
     private updateProgress(activeIndex: number, totalSlides: number): void {
@@ -488,7 +554,8 @@ export class PresenterView {
             (index: number) => {
                 // onNavigate callback — navigate via runtime
                 this.runtime.goTo(index)
-            }
+            },
+            this.overflowResultStore
         )
     }
 
@@ -587,6 +654,7 @@ export class PresenterView {
 
         this.clearClock()
         this.unsubscribeRuntime()
+        this.unsubscribeVisibility()
         if (this.unsubscribeOverflow) {
             this.unsubscribeOverflow()
         }

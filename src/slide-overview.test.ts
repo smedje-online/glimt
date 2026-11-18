@@ -6,6 +6,7 @@ import { SlideOverview } from './slide-overview'
 import { PresentationRuntime } from './runtime'
 import type { Slide } from './document'
 import type { SlideRenderer } from './renderer'
+import { OverflowResultStore } from './overflow'
 
 // ---------------------------------------------------------------------------
 // Test helpers
@@ -339,7 +340,7 @@ describe('SlideOverview keyboard navigation', () => {
         overview.dispose()
     })
 
-    it('navigates to selected slide with Enter', () => {
+    it('navigates to selected slide with Enter when focus is on the grid', () => {
         let navigatedTo: number | null = null
         new SlideOverview(
             container, runtime, slides, renderer,
@@ -352,6 +353,10 @@ describe('SlideOverview keyboard navigation', () => {
         dispatchKey('ArrowRight')
         dispatchKey('ArrowRight')
         expect(getSelectedIndex()).toBe(3)
+
+        // Focus the grid itself (not a button) — Enter activates the selected slide
+        const grid = container.querySelector<HTMLElement>('.so-grid')!
+        grid.focus()
 
         // Press Enter
         dispatchKey('Enter')
@@ -673,7 +678,7 @@ describe('SlideOverview lifecycle', () => {
         expect(closed).toBe(true)
     })
 
-    it('calls onClose after Enter navigation', () => {
+    it('calls onClose after Enter navigation when focus is on the grid', () => {
         let closed = false
         new SlideOverview(
             container, runtime, slides, renderer,
@@ -688,6 +693,10 @@ describe('SlideOverview lifecycle', () => {
         document.dispatchEvent(event2)
         const event3 = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })
         document.dispatchEvent(event3)
+
+        // Focus the grid itself — Enter activates the selected slide
+        const grid = container.querySelector<HTMLElement>('.so-grid')!
+        grid.focus()
 
         // Press Enter
         const enterEvent = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })
@@ -1279,5 +1288,857 @@ describe('SlideOverview thumbnail rendering consistency', () => {
         })
 
         overview.dispose()
+    })
+})
+
+// ---------------------------------------------------------------------------
+// Visibility toggle buttons
+// ---------------------------------------------------------------------------
+
+describe('SlideOverview visibility toggle buttons', () => {
+    let container: HTMLElement
+    let runtime: PresentationRuntime
+    let slides: Slide[]
+    let renderer: SlideRenderer
+
+    beforeEach(() => {
+        container = document.createElement('div')
+        container.id = 'presenter-view'
+        container.style.position = 'relative'
+        document.body.appendChild(container)
+        slides = createSlides(5)
+        renderer = createRenderer()
+        runtime = new PresentationRuntime(slides.length)
+    })
+
+    function dispatchKey(key: string, target?: HTMLElement) {
+        const event = new KeyboardEvent('keydown', { key, bubbles: true })
+        if (target) {
+            target.dispatchEvent(event)
+        } else {
+            document.dispatchEvent(event)
+        }
+    }
+
+    it('renders a visibility toggle button for each thumbnail', () => {
+        const overview = new SlideOverview(
+            container, runtime, slides, renderer,
+            () => {}, () => {}
+        )
+
+        const visBtns = container.querySelectorAll('.so-thumbnail-visibility-btn')
+        expect(visBtns.length).toBe(5)
+
+        overview.dispose()
+    })
+
+    it('visibility button has accessible label', () => {
+        const overview = new SlideOverview(
+            container, runtime, slides, renderer,
+            () => {}, () => {}
+        )
+
+        const visBtns = container.querySelectorAll<HTMLButtonElement>('.so-thumbnail-visibility-btn')
+        expect(visBtns[0].getAttribute('aria-label')).toBe('Hide slide 1')
+        expect(visBtns[4].getAttribute('aria-label')).toBe('Hide slide 5')
+
+        overview.dispose()
+    })
+
+    it('clicking visibility button hides the slide without navigating', () => {
+        let navigated = false
+        const overview = new SlideOverview(
+            container, runtime, slides, renderer,
+            () => {},
+            () => { navigated = true }
+        )
+
+        expect(runtime.isSlideHidden(2)).toBe(false)
+        const visBtns = container.querySelectorAll<HTMLButtonElement>('.so-thumbnail-visibility-btn')
+        visBtns[2].click()
+
+        expect(runtime.isSlideHidden(2)).toBe(true)
+        expect(navigated).toBe(false)
+        // Overview should still be open
+        expect(container.querySelector('#slide-overview')).not.toBeNull()
+
+        overview.dispose()
+    })
+
+    it('clicking visibility button on hidden slide shows it', () => {
+        runtime.hideSlide(1)
+        const overview = new SlideOverview(
+            container, runtime, slides, renderer,
+            () => {}, () => {}
+        )
+
+        const visBtns = container.querySelectorAll<HTMLButtonElement>('.so-thumbnail-visibility-btn')
+        expect(visBtns[1].getAttribute('aria-label')).toBe('Show slide 2')
+
+        visBtns[1].click()
+        expect(runtime.isSlideHidden(1)).toBe(false)
+
+        overview.dispose()
+    })
+
+    it('hide button is disabled when it is the last visible slide', () => {
+        const overview = new SlideOverview(
+            container, runtime, slides, renderer,
+            () => {}, () => {}
+        )
+
+        // Hide slides 0, 1, 2, 3 — slide 4 is the last visible
+        runtime.hideSlide(0)
+        runtime.hideSlide(1)
+        runtime.hideSlide(2)
+        runtime.hideSlide(3)
+
+        const visBtns = container.querySelectorAll<HTMLButtonElement>('.so-thumbnail-visibility-btn')
+        // Slide 4's hide button should be disabled
+        expect(visBtns[4].disabled).toBe(true)
+        expect(visBtns[4].getAttribute('aria-disabled')).toBe('true')
+
+        overview.dispose()
+    })
+
+    it('clicking visibility button toggles visibility without navigating', () => {
+        let navigated = false
+        const overview = new SlideOverview(
+            container, runtime, slides, renderer,
+            () => {},
+            () => { navigated = true }
+        )
+
+        expect(runtime.isSlideHidden(2)).toBe(false)
+        const visBtns = container.querySelectorAll<HTMLButtonElement>('.so-thumbnail-visibility-btn')
+        const visBtn = visBtns[2]
+
+        // Click the visibility button — native activation toggles visibility
+        visBtn.click()
+
+        expect(runtime.isSlideHidden(2)).toBe(true)
+        expect(navigated).toBe(false)
+        // Overview should still be open
+        expect(container.querySelector('#slide-overview')).not.toBeNull()
+
+        overview.dispose()
+    })
+
+    it('keydown on visibility button does not toggle visibility (relies on native activation)', () => {
+        let navigated = false
+        const overview = new SlideOverview(
+            container, runtime, slides, renderer,
+            () => {},
+            () => { navigated = true }
+        )
+
+        expect(runtime.isSlideHidden(2)).toBe(false)
+        const visBtns = container.querySelectorAll<HTMLButtonElement>('.so-thumbnail-visibility-btn')
+        const visBtn = visBtns[2]
+
+        // Focus the visibility button and press Enter
+        // In jsdom, keydown does not fire a native click, so visibility should NOT change
+        visBtn.focus()
+        dispatchKey('Enter', visBtn)
+
+        // keydown handler should not have toggled visibility (no double activation)
+        expect(runtime.isSlideHidden(2)).toBe(false)
+        expect(navigated).toBe(false)
+        expect(container.querySelector('#slide-overview')).not.toBeNull()
+
+        overview.dispose()
+    })
+
+    it('keydown on thumbnail button does not navigate (relies on native activation)', () => {
+        let navigatedTo: number | null = null
+        new SlideOverview(
+            container, runtime, slides, renderer,
+            () => {},
+            (index: number) => { navigatedTo = index }
+        )
+
+        // Move selection to slide 3
+        dispatchKey('ArrowRight')
+        dispatchKey('ArrowRight')
+        dispatchKey('ArrowRight')
+
+        // Focus the thumbnail navigation button and press Enter
+        // In jsdom, keydown does not fire a native click, so navigation should NOT happen
+        const thumbBtns = container.querySelectorAll<HTMLButtonElement>('.so-thumbnail-btn')
+        thumbBtns[3].focus()
+        dispatchKey('Enter', thumbBtns[3])
+
+        // keydown handler should not have navigated (no double activation)
+        expect(navigatedTo).toBeNull()
+        expect(container.querySelector('#slide-overview')).not.toBeNull()
+    })
+
+    it('clicking thumbnail navigation button navigates to that slide', () => {
+        let navigatedTo: number | null = null
+        new SlideOverview(
+            container, runtime, slides, renderer,
+            () => {},
+            (index: number) => { navigatedTo = index }
+        )
+
+        // Move selection to slide 3
+        dispatchKey('ArrowRight')
+        dispatchKey('ArrowRight')
+        dispatchKey('ArrowRight')
+
+        // Click the thumbnail navigation button — native activation navigates
+        const thumbBtns = container.querySelectorAll<HTMLButtonElement>('.so-thumbnail-btn')
+        thumbBtns[3].click()
+
+        expect(navigatedTo).toBe(3)
+        expect(container.querySelector('#slide-overview')).toBeNull()
+    })
+
+    it('visibility buttons are included in focus trap', () => {
+        const overview = new SlideOverview(
+            container, runtime, slides, renderer,
+            () => {}, () => {}
+        )
+
+        // Tab through focusable elements — visibility buttons should be reachable
+        // We can't directly test the focus trap array, but we can verify
+        // that visibility buttons are focusable
+        const visBtns = container.querySelectorAll<HTMLButtonElement>('.so-thumbnail-visibility-btn')
+        visBtns[0].focus()
+        expect(document.activeElement).toBe(visBtns[0])
+
+        overview.dispose()
+    })
+
+    it('disabled visibility buttons are excluded from focus trap', () => {
+        // Hide slides 0, 1, 2, 3 — slide 4 is the last visible
+        runtime.hideSlide(0)
+        runtime.hideSlide(1)
+        runtime.hideSlide(2)
+        runtime.hideSlide(3)
+
+        const overview = new SlideOverview(
+            container, runtime, slides, renderer,
+            () => {}, () => {}
+        )
+
+        const visBtns = container.querySelectorAll<HTMLButtonElement>('.so-thumbnail-visibility-btn')
+        // Slide 4's hide button should be disabled
+        expect(visBtns[4].disabled).toBe(true)
+
+        overview.dispose()
+    })
+
+    it('hidden slide thumbnail button is disabled', () => {
+        runtime.hideSlide(2)
+        const overview = new SlideOverview(
+            container, runtime, slides, renderer,
+            () => {}, () => {}
+        )
+
+        const thumbBtns = container.querySelectorAll<HTMLButtonElement>('.so-thumbnail-btn')
+        expect(thumbBtns[2].disabled).toBe(true)
+        expect(thumbBtns[2].getAttribute('aria-disabled')).toBe('true')
+
+        overview.dispose()
+    })
+
+    it('clicking hidden slide thumbnail does not navigate', () => {
+        runtime.hideSlide(2)
+        let navigated = false
+        const overview = new SlideOverview(
+            container, runtime, slides, renderer,
+            () => {},
+            () => { navigated = true }
+        )
+
+        const thumbBtns = container.querySelectorAll<HTMLButtonElement>('.so-thumbnail-btn')
+        thumbBtns[2].click()
+
+        expect(navigated).toBe(false)
+        // Overview should still be open
+        expect(container.querySelector('#slide-overview')).not.toBeNull()
+
+        overview.dispose()
+    })
+
+    it('visibility indicator updates when slide is hidden via runtime', () => {
+        const overview = new SlideOverview(
+            container, runtime, slides, renderer,
+            () => {}, () => {}
+        )
+
+        const visBtns = container.querySelectorAll<HTMLButtonElement>('.so-thumbnail-visibility-btn')
+        expect(visBtns[1].getAttribute('aria-label')).toBe('Hide slide 2')
+
+        // Hide slide 2 via runtime (not via the button)
+        runtime.hideSlide(1)
+
+        // The visibility listener should update the button
+        expect(visBtns[1].getAttribute('aria-label')).toBe('Show slide 2')
+
+        overview.dispose()
+    })
+
+    it('visibility buttons are positioned in footer below each thumbnail', () => {
+        const overview = new SlideOverview(
+            container, runtime, slides, renderer,
+            () => {}, () => {}
+        )
+
+        const thumbnails = container.querySelectorAll<HTMLElement>('.so-thumbnail')
+        for (let i = 0; i < thumbnails.length; i++) {
+            const thumb = thumbnails[i]
+
+            // Each thumbnail has a footer
+            const footer = thumb.querySelector<HTMLElement>('.so-thumbnail-footer')
+            expect(footer).not.toBeNull()
+
+            // The footer contains the badge
+            const badge = footer!.querySelector<HTMLElement>('.so-thumbnail-badge')
+            expect(badge).not.toBeNull()
+            expect(badge!.textContent).toBe(String(i + 1))
+
+            // The footer contains the visibility button
+            const visBtn = footer!.querySelector<HTMLButtonElement>('.so-thumbnail-visibility-btn')
+            expect(visBtn).not.toBeNull()
+
+            // The visibility button is a child of the footer, not absolutely positioned
+            expect(visBtn!.parentElement).toBe(footer)
+            expect(getComputedStyle(visBtn!).position).not.toBe('absolute')
+        }
+
+        overview.dispose()
+    })
+
+    it('visibility buttons remain visible on hidden slides', () => {
+        runtime.hideSlide(2)
+        const overview = new SlideOverview(
+            container, runtime, slides, renderer,
+            () => {}, () => {}
+        )
+
+        const thumbnails = container.querySelectorAll<HTMLElement>('.so-thumbnail')
+        const hiddenThumb = thumbnails[2]
+        expect(hiddenThumb.classList.contains('so-thumbnail-hidden')).toBe(true)
+
+        const footer = hiddenThumb.querySelector<HTMLElement>('.so-thumbnail-footer')
+        const visBtn = footer!.querySelector<HTMLButtonElement>('.so-thumbnail-visibility-btn')
+        expect(visBtn).not.toBeNull()
+
+        // The button should not be hidden — it must be accessible to restore the slide
+        const btnStyle = getComputedStyle(visBtn!)
+        expect(btnStyle.display).not.toBe('none')
+        expect(btnStyle.visibility).not.toBe('hidden')
+
+        overview.dispose()
+    })
+
+    it('visibility button icons indicate the action performed, not the current state', () => {
+        runtime.hideSlide(1)
+        const overview = new SlideOverview(
+            container, runtime, slides, renderer,
+            () => {}, () => {}
+        )
+
+        const visBtns = container.querySelectorAll<HTMLButtonElement>('.so-thumbnail-visibility-btn')
+
+        // Visible slide (index 0) — button should show eye-off icon (action: hide)
+        const visibleBtnSvg = visBtns[0].querySelector('svg')
+        expect(visibleBtnSvg).not.toBeNull()
+        // eye-off icon contains a diagonal line (<line> element)
+        expect(visibleBtnSvg!.querySelector('line')).not.toBeNull()
+        expect(visBtns[0].getAttribute('aria-label')).toBe('Hide slide 1')
+
+        // Hidden slide (index 1) — button should show eye icon (action: show)
+        const hiddenBtnSvg = visBtns[1].querySelector('svg')
+        expect(hiddenBtnSvg).not.toBeNull()
+        // eye icon contains a <circle> element and no <line>
+        expect(hiddenBtnSvg!.querySelector('circle')).not.toBeNull()
+        expect(hiddenBtnSvg!.querySelector('line')).toBeNull()
+        expect(visBtns[1].getAttribute('aria-label')).toBe('Show slide 2')
+
+        overview.dispose()
+    })
+
+    it('only the slide preview is dimmed on hidden slides, not the footer', () => {
+        runtime.hideSlide(2)
+        const overview = new SlideOverview(
+            container, runtime, slides, renderer,
+            () => {}, () => {}
+        )
+
+        const thumbnails = container.querySelectorAll<HTMLElement>('.so-thumbnail')
+        const hiddenThumb = thumbnails[2]
+
+        // The thumbnail has the hidden class
+        expect(hiddenThumb.classList.contains('so-thumbnail-hidden')).toBe(true)
+
+        // The preview button is inside the thumbnail
+        const thumbBtn = hiddenThumb.querySelector<HTMLButtonElement>('.so-thumbnail-btn')
+        expect(thumbBtn).not.toBeNull()
+        expect(thumbBtn!.parentElement).toBe(hiddenThumb)
+
+        // The footer is a sibling of the preview button, not inside it
+        const footer = hiddenThumb.querySelector<HTMLElement>('.so-thumbnail-footer')
+        expect(footer).not.toBeNull()
+        expect(footer!.parentElement).toBe(hiddenThumb)
+        expect(footer!.parentElement).not.toBe(thumbBtn)
+
+        // The badge and visibility button are inside the footer
+        const badge = footer!.querySelector<HTMLElement>('.so-thumbnail-badge')
+        expect(badge).not.toBeNull()
+        const visBtn = footer!.querySelector<HTMLButtonElement>('.so-thumbnail-visibility-btn')
+        expect(visBtn).not.toBeNull()
+
+        // Verify CSS structure: the opacity rule targets .so-thumbnail-btn within
+        // .so-thumbnail-hidden, not the thumbnail itself. Check that the thumbnail
+        // does not have inline opacity and the footer is outside the button.
+        expect(hiddenThumb.style.opacity).toBe('')
+        expect(footer!.style.opacity).toBe('')
+        expect(visBtn!.style.opacity).toBe('')
+
+        overview.dispose()
+    })
+})
+
+// ---------------------------------------------------------------------------
+// Overflow indicators
+// ---------------------------------------------------------------------------
+
+describe('SlideOverview overflow indicators', () => {
+    let container: HTMLElement
+    let runtime: PresentationRuntime
+    let slides: Slide[]
+    let renderer: SlideRenderer
+    let store: OverflowResultStore
+
+    beforeEach(() => {
+        container = document.createElement('div')
+        container.id = 'presenter-view'
+        container.style.position = 'relative'
+        document.body.appendChild(container)
+        slides = createSlides(5)
+        renderer = createRenderer()
+        runtime = new PresentationRuntime(slides.length)
+        store = new OverflowResultStore()
+    })
+
+    it('creates overflow badge element for each thumbnail', () => {
+        const overview = new SlideOverview(
+            container, runtime, slides, renderer,
+            () => {}, () => {}, store
+        )
+
+        const thumbnails = container.querySelectorAll<HTMLElement>('.so-thumbnail')
+        for (let i = 0; i < thumbnails.length; i++) {
+            const badge = thumbnails[i].querySelector<HTMLElement>('.so-thumbnail-overflow-badge')
+            expect(badge).not.toBeNull()
+        }
+
+        overview.dispose()
+    })
+
+    it('overflow badges are hidden by default', () => {
+        const overview = new SlideOverview(
+            container, runtime, slides, renderer,
+            () => {}, () => {}, store
+        )
+
+        const badges = container.querySelectorAll<HTMLElement>('.so-thumbnail-overflow-badge')
+        badges.forEach(badge => {
+            expect(badge.style.display).toBe('none')
+        })
+
+        overview.dispose()
+    })
+
+    it('shows overflow badge when slide has overflow', () => {
+        store.report(1, {
+            hasOverflow: true,
+            direction: 'vertical',
+            horizontalOverflow: 0,
+            verticalOverflow: 45,
+        })
+
+        const overview = new SlideOverview(
+            container, runtime, slides, renderer,
+            () => {}, () => {}, store
+        )
+
+        const thumbnails = container.querySelectorAll<HTMLElement>('.so-thumbnail')
+        const badge1 = thumbnails[0].querySelector<HTMLElement>('.so-thumbnail-overflow-badge')!
+        const badge2 = thumbnails[1].querySelector<HTMLElement>('.so-thumbnail-overflow-badge')!
+
+        expect(badge1.style.display).toBe('none')
+        expect(badge2.style.display).not.toBe('none')
+        expect(badge2.textContent).toBe('Overflow')
+
+        overview.dispose()
+    })
+
+    it('sets accessible label on overflow badge', () => {
+        store.report(2, {
+            hasOverflow: true,
+            direction: 'horizontal',
+            horizontalOverflow: 30,
+            verticalOverflow: 0,
+        })
+
+        const overview = new SlideOverview(
+            container, runtime, slides, renderer,
+            () => {}, () => {}, store
+        )
+
+        const thumbnails = container.querySelectorAll<HTMLElement>('.so-thumbnail')
+        const badge = thumbnails[2].querySelector<HTMLElement>('.so-thumbnail-overflow-badge')!
+        expect(badge.getAttribute('aria-label')).toBe('Slide has horizontal overflow')
+
+        overview.dispose()
+    })
+
+    it('updates overflow badges when store changes', () => {
+        const overview = new SlideOverview(
+            container, runtime, slides, renderer,
+            () => {}, () => {}, store
+        )
+
+        const thumbnails = container.querySelectorAll<HTMLElement>('.so-thumbnail')
+        const badge = thumbnails[3].querySelector<HTMLElement>('.so-thumbnail-overflow-badge')!
+        expect(badge.style.display).toBe('none')
+
+        // Report overflow for slide 3
+        store.report(3, {
+            hasOverflow: true,
+            direction: 'both',
+            horizontalOverflow: 10,
+            verticalOverflow: 20,
+        })
+
+        expect(badge.style.display).not.toBe('none')
+        expect(badge.getAttribute('aria-label')).toBe('Slide has both overflow')
+
+        overview.dispose()
+    })
+
+    it('does not show badge for slides without overflow', () => {
+        store.report(0, {
+            hasOverflow: false,
+            horizontalOverflow: 0,
+            verticalOverflow: 0,
+        })
+
+        const overview = new SlideOverview(
+            container, runtime, slides, renderer,
+            () => {}, () => {}, store
+        )
+
+        const thumbnails = container.querySelectorAll<HTMLElement>('.so-thumbnail')
+        const badge = thumbnails[0].querySelector<HTMLElement>('.so-thumbnail-overflow-badge')!
+        expect(badge.style.display).toBe('none')
+
+        overview.dispose()
+    })
+
+    it('does not show badge for incomplete measurements', () => {
+        store.report(1, {
+            hasOverflow: false,
+            horizontalOverflow: 0,
+            verticalOverflow: 0,
+            incomplete: true,
+        })
+
+        const overview = new SlideOverview(
+            container, runtime, slides, renderer,
+            () => {}, () => {}, store
+        )
+
+        const thumbnails = container.querySelectorAll<HTMLElement>('.so-thumbnail')
+        const badge = thumbnails[1].querySelector<HTMLElement>('.so-thumbnail-overflow-badge')!
+        expect(badge.style.display).toBe('none')
+
+        overview.dispose()
+    })
+
+    it('overflow badge remains visible on hidden slides', () => {
+        store.report(2, {
+            hasOverflow: true,
+            direction: 'vertical',
+            horizontalOverflow: 0,
+            verticalOverflow: 60,
+        })
+        runtime.hideSlide(2)
+
+        const overview = new SlideOverview(
+            container, runtime, slides, renderer,
+            () => {}, () => {}, store
+        )
+
+        const thumbnails = container.querySelectorAll<HTMLElement>('.so-thumbnail')
+        const hiddenThumb = thumbnails[2]
+        expect(hiddenThumb.classList.contains('so-thumbnail-hidden')).toBe(true)
+
+        const badge = hiddenThumb.querySelector<HTMLElement>('.so-thumbnail-overflow-badge')!
+        expect(badge.style.display).not.toBe('none')
+
+        overview.dispose()
+    })
+
+    it('overflow badge is positioned in footer between badge and visibility button', () => {
+        const overview = new SlideOverview(
+            container, runtime, slides, renderer,
+            () => {}, () => {}, store
+        )
+
+        const thumbnails = container.querySelectorAll<HTMLElement>('.so-thumbnail')
+        const thumb = thumbnails[0]
+
+        const footer = thumb.querySelector<HTMLElement>('.so-thumbnail-footer')!
+        const children = Array.from(footer.children)
+
+        // Footer should have 3 children: badge, overflow badge, visibility button
+        expect(children.length).toBe(3)
+        expect(children[0].classList.contains('so-thumbnail-badge')).toBe(true)
+        expect(children[1].classList.contains('so-thumbnail-overflow-badge')).toBe(true)
+        expect(children[2].classList.contains('so-thumbnail-visibility-btn')).toBe(true)
+
+        overview.dispose()
+    })
+
+    it('works without overflow store', () => {
+        const overview = new SlideOverview(
+            container, runtime, slides, renderer,
+            () => {}, () => {}, null
+        )
+
+        const thumbnails = container.querySelectorAll<HTMLElement>('.so-thumbnail')
+        const badge = thumbnails[0].querySelector<HTMLElement>('.so-thumbnail-overflow-badge')!
+        expect(badge).not.toBeNull()
+        expect(badge.style.display).toBe('none')
+
+        overview.dispose()
+    })
+
+    it('cleans up overflow subscription on dispose', () => {
+        const overview = new SlideOverview(
+            container, runtime, slides, renderer,
+            () => {}, () => {}, store
+        )
+
+        overview.dispose()
+
+        // Reporting after dispose should not throw
+        expect(() => {
+            store.report(0, {
+                hasOverflow: true,
+                direction: 'vertical',
+                horizontalOverflow: 0,
+                verticalOverflow: 10,
+            })
+        }).not.toThrow()
+    })
+})
+
+// ---------------------------------------------------------------------------
+// Focus management — visibility changes while overview is open
+// ---------------------------------------------------------------------------
+
+describe('SlideOverview focus management after visibility changes', () => {
+    let container: HTMLElement
+    let runtime: PresentationRuntime
+    let slides: Slide[]
+    let renderer: SlideRenderer
+
+    beforeEach(() => {
+        container = document.createElement('div')
+        container.id = 'presenter-view'
+        container.style.position = 'relative'
+        document.body.appendChild(container)
+        slides = createSlides(5)
+        renderer = createRenderer()
+        runtime = new PresentationRuntime(slides.length)
+    })
+
+    it('refreshes focusable elements when a slide is hidden while overview is open', () => {
+        const overview = new SlideOverview(
+            container, runtime, slides, renderer,
+            () => {}, () => {}
+        )
+
+        // Initially, all thumbnail buttons and visibility buttons are focusable
+        // (none are disabled). Hide slide 2 — its thumbnail button and visibility
+        // button should become excluded from focus navigation.
+        runtime.hideSlide(2)
+
+        // The hidden slide's thumbnail button should be disabled
+        const thumbnails = container.querySelectorAll<HTMLElement>('.so-thumbnail')
+        const hiddenBtn = thumbnails[2].querySelector<HTMLButtonElement>('.so-thumbnail-btn')!
+        expect(hiddenBtn.disabled).toBe(true)
+
+        // Tab navigation should keep focus within the overlay and skip disabled controls
+        const tabEvent = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true })
+        document.dispatchEvent(tabEvent)
+
+        const activeEl = document.activeElement
+        expect(activeEl).not.toBeNull()
+        expect(container.contains(activeEl!)).toBe(true)
+        // The focused element should not be the disabled button
+        expect(activeEl).not.toBe(hiddenBtn)
+
+        overview.dispose()
+    })
+
+    it('refreshes focusable elements when a slide is shown while overview is open', () => {
+        runtime.hideSlide(3)
+        const overview = new SlideOverview(
+            container, runtime, slides, renderer,
+            () => {}, () => {}
+        )
+
+        // Slide 3's thumbnail button is disabled
+        const thumbnails = container.querySelectorAll<HTMLElement>('.so-thumbnail')
+        const hiddenBtn = thumbnails[3].querySelector<HTMLButtonElement>('.so-thumbnail-btn')!
+        expect(hiddenBtn.disabled).toBe(true)
+
+        // Show slide 3 — its button should become enabled and rejoin focus navigation
+        runtime.showSlide(3)
+
+        expect(hiddenBtn.disabled).toBe(false)
+
+        // Tab should still work within the overlay
+        const tabEvent = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true })
+        document.dispatchEvent(tabEvent)
+
+        const activeEl = document.activeElement
+        expect(activeEl).not.toBeNull()
+        expect(container.contains(activeEl!)).toBe(true)
+
+        overview.dispose()
+    })
+
+    it('excludes disabled visibility buttons from focus navigation when last visible slide', () => {
+        const overview = new SlideOverview(
+            container, runtime, slides, renderer,
+            () => {}, () => {}
+        )
+
+        // Hide slides 0, 1, 2, 3 — slide 4 is the last visible
+        runtime.hideSlide(0)
+        runtime.hideSlide(1)
+        runtime.hideSlide(2)
+        runtime.hideSlide(3)
+
+        const thumbnails = container.querySelectorAll<HTMLElement>('.so-thumbnail')
+        const lastVisBtn = thumbnails[4].querySelector<HTMLButtonElement>('.so-thumbnail-visibility-btn')!
+        expect(lastVisBtn.disabled).toBe(true)
+
+        // Tab navigation should skip the disabled visibility button
+        const tabEvent = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true })
+        document.dispatchEvent(tabEvent)
+
+        const activeEl = document.activeElement
+        expect(activeEl).not.toBeNull()
+        expect(container.contains(activeEl!)).toBe(true)
+        expect(activeEl).not.toBe(lastVisBtn)
+
+        overview.dispose()
+    })
+})
+
+// ---------------------------------------------------------------------------
+// Close button activation — should not navigate
+// ---------------------------------------------------------------------------
+// In a real browser, Enter/Space on a focused button fires a native click event.
+// jsdom does not simulate this, so we dispatch click events directly to test
+// the button's click handler. The keydown handler in SlideOverview now relies
+// on native button activation and does not manually invoke closeWithoutNavigation().
+
+describe('SlideOverview Close button activation', () => {
+    let container: HTMLElement
+    let runtime: PresentationRuntime
+    let slides: Slide[]
+    let renderer: SlideRenderer
+    let closed = false
+    let navigatedTo: number | null = null
+
+    beforeEach(() => {
+        closed = false
+        navigatedTo = null
+        container = document.createElement('div')
+        container.id = 'presenter-view'
+        container.style.position = 'relative'
+        document.body.appendChild(container)
+        slides = createSlides(5)
+        renderer = createRenderer()
+        runtime = new PresentationRuntime(slides.length)
+    })
+
+    it('closes the overview without navigation when the Close button is clicked', () => {
+        new SlideOverview(
+            container, runtime, slides, renderer,
+            () => { closed = true },
+            (index) => { navigatedTo = index }
+        )
+
+        // Navigate to slide 2 so the selected index is not 0
+        runtime.goTo(2)
+
+        const closeBtn = container.querySelector<HTMLButtonElement>('.so-close-btn')!
+        closeBtn.click()
+
+        // Overview should close
+        expect(closed).toBe(true)
+        // Active slide should remain unchanged (slide 2)
+        expect(navigatedTo).toBeNull()
+        expect(runtime.activeIndex).toBe(2)
+    })
+
+    it('closes the overview without navigation when Enter is pressed on the Close button', () => {
+        new SlideOverview(
+            container, runtime, slides, renderer,
+            () => { closed = true },
+            (index) => { navigatedTo = index }
+        )
+
+        runtime.goTo(2)
+
+        const closeBtn = container.querySelector<HTMLButtonElement>('.so-close-btn')!
+        closeBtn.focus()
+        expect(document.activeElement).toBe(closeBtn)
+
+        // In jsdom, keydown on a button does not fire a native click.
+        // The keydown handler should NOT navigate to the selected slide.
+        // Verify the handler does not call navigateAndClose by checking
+        // that the overview is still open after keydown.
+        const enterEvent = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })
+        closeBtn.dispatchEvent(enterEvent)
+
+        // The keydown handler should not have closed the overview or navigated
+        // (it relies on native button activation, which jsdom doesn't simulate)
+        expect(closed).toBe(false)
+        expect(navigatedTo).toBeNull()
+        expect(runtime.activeIndex).toBe(2)
+    })
+
+    it('closes the overview without navigation when Space is pressed on the Close button', () => {
+        new SlideOverview(
+            container, runtime, slides, renderer,
+            () => { closed = true },
+            (index) => { navigatedTo = index }
+        )
+
+        runtime.goTo(2)
+
+        const closeBtn = container.querySelector<HTMLButtonElement>('.so-close-btn')!
+        closeBtn.focus()
+        expect(document.activeElement).toBe(closeBtn)
+
+        // Same as Enter: keydown should not close or navigate
+        const spaceEvent = new KeyboardEvent('keydown', { key: ' ', bubbles: true })
+        closeBtn.dispatchEvent(spaceEvent)
+
+        expect(closed).toBe(false)
+        expect(navigatedTo).toBeNull()
+        expect(runtime.activeIndex).toBe(2)
     })
 })

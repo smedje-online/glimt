@@ -8,6 +8,7 @@ export class AudienceView {
     private readonly slides: HTMLElement[]
     private readonly status: HTMLElement
     private readonly unsubscribeRuntime: () => void
+    private readonly unsubscribeVisibility: () => void
     private resizeObserver: ResizeObserver | null = null
     private pendingScaleFrame: number | null = null
     private disposed = false
@@ -44,15 +45,38 @@ export class AudienceView {
                 this.render(index)
             }
         })
+
+        // Re-render when visibility changes (e.g., active slide is hidden/shown)
+        this.unsubscribeVisibility = runtime.subscribeVisibility(() => {
+            if (!this.disposed) {
+                this.render(this.runtime.activeIndex)
+            }
+        })
     }
 
     private render(index: number): void {
-        this.slides.forEach((slide, slideIndex) => {
-            const active = slideIndex === index
+        const isBlackout = this.runtime.isSlideHidden(index)
 
-            slide.classList.toggle('is-active', active)
-            slide.hidden = !active
-        })
+        if (isBlackout) {
+            // Hide all slides and show black screen
+            this.slides.forEach(slide => {
+                slide.classList.remove('is-active')
+                slide.hidden = true
+            })
+
+            // Apply black background to the slide container
+            this.slideContainer.style.background = 'black'
+        } else {
+            // Normal slide display
+            this.slideContainer.style.background = 'white'
+
+            this.slides.forEach((slide, slideIndex) => {
+                const active = slideIndex === index
+
+                slide.classList.toggle('is-active', active)
+                slide.hidden = !active
+            })
+        }
 
         this.status.textContent =
             `${this.runtime.currentSlide} / ${this.runtime.totalSlides}`
@@ -104,6 +128,7 @@ export class AudienceView {
         this.disposed = true
 
         this.unsubscribeRuntime()
+        this.unsubscribeVisibility()
 
         if (this.resizeObserver) {
             this.resizeObserver.disconnect()

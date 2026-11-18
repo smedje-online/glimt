@@ -118,10 +118,12 @@ if (role === 'presenter') {
     // Audience: read-only, follows presenter
     const audienceSync = new AudienceSync(DEV_SESSION_ID)
 
-    audienceSync.onStateChange = index => {
+    audienceSync.onStateChange = (index, hiddenIndices) => {
         // Validate against actual slide count before applying
         if (index >= 0 && index < runtime.totalSlides) {
-            runtime.goTo(index)
+            // Atomically apply visibility state and active index
+            // applyState allows setting active index to a hidden slide for blackout
+            runtime.applyState(hiddenIndices, index)
         }
     }
 
