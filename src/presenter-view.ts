@@ -12,6 +12,7 @@ import type { SlideRenderer } from './renderer'
 import type { OverflowResultStore } from './overflow'
 import { SLIDE_WIDTH, SLIDE_HEIGHT } from './overflow'
 import { PresenterToolbar } from './presenter-toolbar'
+import { SlideOverview } from './slide-overview'
 
 // ---------------------------------------------------------------------------
 // Pure calculation functions (testable without DOM)
@@ -84,6 +85,9 @@ export class PresenterView {
     private pendingScaleFrame: number | null = null
     private disposed = false
 
+    // Slide Overview — lazily created, disposed on close
+    private overview: SlideOverview | null = null
+
     constructor(
         container: HTMLElement,
         runtime: PresentationRuntime,
@@ -109,6 +113,28 @@ export class PresenterView {
         // Create the toolbar — it appends itself to the right column
         const rightColumn = this.root.querySelector<HTMLElement>('.pv-column-right')!
         this.toolbar = new PresenterToolbar(rightColumn, runtime)
+
+        // Wire up the Overview button in the header
+        const overviewBtn = this.root.querySelector<HTMLElement>('.pv-control[aria-label="Overview"]')!
+        overviewBtn.style.pointerEvents = 'auto'
+        overviewBtn.style.cursor = 'pointer'
+        overviewBtn.style.opacity = '1'
+        overviewBtn.addEventListener('click', () => {
+            this.toggleOverview()
+        })
+
+        // Wire up the Overview button in the toolbar
+        const toolbarOverviewBtn = this.root.querySelector<HTMLButtonElement>('#pv-toolbar-overview')!
+        if (toolbarOverviewBtn) {
+            toolbarOverviewBtn.disabled = false
+            toolbarOverviewBtn.classList.remove('pv-toolbar-btn-disabled')
+            toolbarOverviewBtn.setAttribute('aria-label', 'Slide overview')
+            toolbarOverviewBtn.removeAttribute('title')
+            toolbarOverviewBtn.title = 'Slide overview'
+            toolbarOverviewBtn.addEventListener('click', () => {
+                this.toggleOverview()
+            })
+        }
 
         // Start clock
         const clockEl = this.root.querySelector<HTMLElement>('#presenter-clock')!
@@ -429,6 +455,54 @@ export class PresenterView {
     }
 
     // -----------------------------------------------------------------------
+    // Slide Overview
+    // -----------------------------------------------------------------------
+
+    /**
+     * Toggle the Slide Overview overlay. Opens it if closed, closes it if open.
+     */
+    toggleOverview(): void {
+        if (this.disposed) return
+        if (this.overview) {
+            this.closeOverview()
+        } else {
+            this.openOverview()
+        }
+    }
+
+    /**
+     * Open the Slide Overview overlay.
+     */
+    openOverview(): void {
+        if (this.disposed || this.overview) return
+
+        this.overview = new SlideOverview(
+            this.root,
+            this.runtime,
+            this.slides,
+            this.renderer,
+            () => {
+                // onClose callback
+                this.overview = null
+            },
+            (index: number) => {
+                // onNavigate callback — navigate via runtime
+                this.runtime.goTo(index)
+            }
+        )
+    }
+
+    /**
+     * Close the Slide Overview overlay if open.
+     */
+    closeOverview(): void {
+        if (this.overview) {
+            this.overview.dispose()
+            this.overview = null
+        }
+    }
+
+    // -----------------------------------------------------------------------
     // Layout construction
     // -----------------------------------------------------------------------
 
@@ -504,6 +578,12 @@ export class PresenterView {
     dispose(): void {
         if (this.disposed) return
         this.disposed = true
+
+        // Close overview if open
+        if (this.overview) {
+            this.overview.dispose()
+            this.overview = null
+        }
 
         this.clearClock()
         this.unsubscribeRuntime()

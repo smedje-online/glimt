@@ -578,3 +578,237 @@
         font-size: 14px;
     }
 }
+
+/* ---------------------------------------------------------------------------
+   Slide Overview overlay (0.3B.1)
+   ------------------------------------------------------------------------ */
+
+.so-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    background: rgba(10, 10, 20, 0.95);
+    backdrop-filter: blur(4px);
+    overflow: hidden;
+}
+
+/* ---------------------------------------------------------------------------
+   Overview header
+   ------------------------------------------------------------------------ */
+
+.so-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 20px;
+    background: #16213e;
+    flex-shrink: 0;
+}
+
+.so-title {
+    font-size: 18px;
+    font-weight: 700;
+    color: #ffffff;
+    margin: 0;
+}
+
+.so-close-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: #e0e0e0;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.so-close-btn:hover {
+    background: #4a5a72;
+    color: #ffffff;
+}
+
+.so-close-btn:focus-visible {
+    outline: 2px solid #7aa2f7;
+    outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------------------
+   Thumbnail grid
+   ------------------------------------------------------------------------ */
+
+.so-grid {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 16px;
+    align-content: start;
+    /* Reset list styles on the <ul> element */
+    list-style: none;
+    margin: 0;
+    padding: 20px;
+}
+
+.so-grid:focus-visible {
+    outline: none;
+}
+
+/* ---------------------------------------------------------------------------
+   Individual thumbnail — <li> wrapper
+   ------------------------------------------------------------------------ */
+
+/* Thumbnail wrapper — <li> containing the 16:9 preview area and the badge below. */
+.so-thumbnail {
+    display: flex;
+    flex-direction: column;
+    background: #1a1a2e;
+    border-radius: 8px;
+    /* overflow: hidden moved to .so-thumbnail-btn so the <li> can grow to contain
+       the button's full height. The button clips its own absolutely positioned content. */
+    border: 2px solid transparent;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+/* ---------------------------------------------------------------------------
+   Thumbnail button — 16:9 preview area, removes default button styling
+   ------------------------------------------------------------------------ */
+
+.so-thumbnail-btn {
+    position: relative;
+    width: 100%;
+    /* Use the padding-bottom hack instead of aspect-ratio to establish intrinsic
+       height in the flex-column parent. CSS Grid row sizing does not respect
+       aspect-ratio on flex children — the row height would collapse to the badge
+       size alone, clipping the button's content. The padding-bottom percentage
+       creates a reliable 16:9 height that the grid row respects. */
+    height: 0;
+    padding-bottom: 56.25%;
+    margin: 0;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    /* Remove default button focus outline — use custom indicator on <li> */
+    outline: none;
+    /* Prevent the flex-column parent from shrinking the button. */
+    flex-shrink: 0;
+    /* Clip the absolutely positioned slide content to the button's rounded corners.
+       Moved from .so-thumbnail so the <li> can grow to contain the button's full
+       height instead of clipping it. */
+    overflow: hidden;
+    border-radius: 6px;
+    /* Reset button default styles so they don't affect the slide content inside.
+       Without this, the button's text-align: center would center all text in the
+       thumbnail, even when the original slide uses left-aligned content. */
+    text-align: start;
+    display: block;
+    font: inherit;
+}
+
+.so-thumbnail-btn:focus-visible {
+    outline: 2px solid #7aa2f7;
+    outline-offset: -2px;
+}
+
+/* Hover state on the <li> when the button is hovered */
+.so-thumbnail:hover {
+    border-color: #4a90d9;
+}
+
+/* Selected thumbnail — keyboard navigation highlight */
+.so-thumbnail.so-thumbnail-selected {
+    border-color: #7aa2f7;
+    box-shadow: 0 0 0 2px rgba(122, 162, 247, 0.4);
+}
+
+/* Active slide — currently presented slide */
+.so-thumbnail.so-thumbnail-active {
+    border-color: #4ade80;
+}
+
+/* Both active and selected */
+.so-thumbnail.so-thumbnail-active.so-thumbnail-selected {
+    border-color: #7aa2f7;
+    box-shadow: 0 0 0 2px rgba(122, 162, 247, 0.4), 0 0 8px rgba(74, 222, 128, 0.3);
+}
+
+/* ---------------------------------------------------------------------------
+   Slide number badge — below the thumbnail, aligned left
+   ------------------------------------------------------------------------ */
+
+.so-thumbnail-badge {
+    display: inline-block;
+    align-self: flex-start;
+    margin: 6px 0 4px 8px;
+    background: rgba(0, 0, 0, 0.6);
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 700;
+    font-family: system-ui, -apple-system, sans-serif;
+    padding: 2px 7px;
+    border-radius: 4px;
+    line-height: 1.3;
+    pointer-events: none;
+}
+
+/* ---------------------------------------------------------------------------
+   Thumbnail content — scaled slide preview
+   ------------------------------------------------------------------------ */
+
+.so-thumbnail-content {
+    /* Position absolutely so the 1280×720 logical dimensions don't affect
+       the thumbnail container's layout size. The button uses aspect-ratio: 16/9
+       to create the intrinsic height; this content is scaled to fit. */
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: var(--glimt-slide-width, 1280px);
+    height: var(--glimt-slide-height, 720px);
+    background: white;
+    color: #202a35;
+    font-family: system-ui, sans-serif;
+    font-size: 36px;
+    line-height: 1.35;
+    padding: 64px;
+    overflow: hidden;
+    box-sizing: border-box;
+    /* Transform set by JS based on container dimensions */
+    transform-origin: top left;
+    /* Preserve original slide text alignment — do not inherit the button's
+       text-align: center. Matches .glimt-slide and .pv-slide-content behavior. */
+    text-align: start;
+}
+
+.so-thumbnail-content h1 {
+    font-size: 2em;
+    margin: 0 0 0.6em;
+}
+
+.so-thumbnail-content h2 {
+    font-size: 1.5em;
+    margin: 0 0 0.6em;
+}
+
+.so-thumbnail-content p {
+    margin: 0 0 0.8em;
+}
+
+.so-thumbnail-content pre {
+    font-size: 0.65em;
+    overflow: auto;
+}
+
+.so-thumbnail-content img {
+    max-width: 100%;
+    max-height: 65%;
+    object-fit: contain;
+}

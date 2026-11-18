@@ -345,11 +345,25 @@ export class PresentationModeCoordinator {
                 }
             }
 
+            // Check if Slide Overview is open — if so, let it handle keyboard input
+            const overviewOpen = document.getElementById('slide-overview') !== null
+            if (overviewOpen) {
+                return
+            }
+
             switch (event.key) {
                 case 'f':
                 case 'F':
                     event.preventDefault()
                     this.toggle()
+                    break
+
+                case 'o':
+                case 'O':
+                    if (this.currentMode === 'presenter' && this.presenterView) {
+                        event.preventDefault()
+                        this.presenterView.toggleOverview()
+                    }
                     break
 
                 case 'Escape':
