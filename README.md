@@ -36,6 +36,26 @@ Glimt is developed through small experiments. Planned—not implemented—work i
 
 Glimt is an experimental 0.1 learning project under active development, not a production-ready presentation platform. Its implementation and workflow may change as the project develops.
 
+## Browser Compatibility
+
+Glimt's multi-screen and fullscreen features depend on browser-specific APIs. The following reflects manual testing on Linux Mint; results may vary by browser version and operating system.
+
+| Browser | Screen selection | Fullscreen API |
+|---|---|---|
+| **Chromium** | ✓ Automatic placement via Window Management API | ✓ Works reliably |
+| **Vivaldi** | ✓ Automatic placement via Window Management API | ⚠ Exits fullscreen when the window loses focus (e.g., Alt+Tab to Presenter View). Use F11 for persistent fullscreen. |
+| **Brave** | ⚠ May report incomplete screen geometry (e.g., zero dimensions). Manual placement is the fallback. | ✓ Works reliably |
+| **Firefox** | ✗ Window Management API not supported. Manual placement only. | ✓ Works reliably |
+
+### Recommendations
+
+- **Chromium** is the recommended browser for development and multi-display presentations.
+- In **Firefox**, use the Manual placement option in the Start Presentation dialog to position the Audience View window on your second display.
+- In **Brave**, if automatic placement options appear incomplete, use Manual placement.
+- In **Vivaldi**, if fullscreen exits when you switch focus back to Presenter View, press F11 in the Audience View window instead of using Glimt's fullscreen button.
+
+These observations are based on current browser behavior and may change as browser support evolves. Glimt does not guarantee universal support across all browsers or configurations.
+
 ## Documentation
 
 - [Getting started](docs/getting-started.md)

@@ -14,6 +14,8 @@ import { SLIDE_WIDTH, SLIDE_HEIGHT } from './overflow'
 import { PresenterToolbar } from './presenter-toolbar'
 import { SlideOverview } from './slide-overview'
 import { KeyboardShortcutsHelp } from './keyboard-shortcuts-help'
+import { StartPresentationDialog } from './start-presentation-dialog'
+import type { PlacementSelection } from './start-presentation-dialog'
 
 // ---------------------------------------------------------------------------
 // Pure calculation functions (testable without DOM)
@@ -93,8 +95,11 @@ export class PresenterView {
     // Keyboard Shortcuts Help — lazily created, disposed on close
     private helpDialog: KeyboardShortcutsHelp | null = null
 
+    // Start Presentation Dialog — lazily created, disposed on close
+    private startPresentationDialog: StartPresentationDialog | null = null
+
     // Audience View — callback provided by PresentationModeCoordinator
-    private readonly onOpenAudience: () => void
+    private readonly onOpenAudience: (selection?: PlacementSelection) => void
     private popupToastTimeout: number | null = null
 
     constructor(
@@ -103,7 +108,7 @@ export class PresenterView {
         slides: Slide[],
         renderer: SlideRenderer,
         overflowResultStore: OverflowResultStore | null,
-        onOpenAudience: () => void
+        onOpenAudience: (selection?: PlacementSelection) => void
     ) {
         this.runtime = runtime
         this.slides = slides
@@ -152,7 +157,7 @@ export class PresenterView {
             toolbarAudienceBtn.disabled = false
             toolbarAudienceBtn.classList.remove('pv-toolbar-btn-disabled')
             toolbarAudienceBtn.addEventListener('click', () => {
-                this.openAudienceView()
+                this.openStartPresentationDialog()
             })
         }
 
@@ -634,15 +639,48 @@ export class PresenterView {
     }
 
     // -----------------------------------------------------------------------
-    // Audience View
+    // Audience View / Start Presentation
     // -----------------------------------------------------------------------
 
     /**
-     * Open (or reuse) the Audience View window via the coordinator's callback.
+     * Open the Start Presentation dialog.
+     * If the dialog is already open, do nothing.
+     * If another overlay (Slide Overview or Help) is open, do nothing —
+     * only one modal may be active at a time.
      */
-    openAudienceView(): void {
+    openStartPresentationDialog(): void {
         if (this.disposed) return
-        this.onOpenAudience()
+
+        // If dialog is already open, do nothing
+        if (this.startPresentationDialog) return
+
+        // If another overlay is open, do not replace it
+        if (this.overview || this.helpDialog) {
+            return
+        }
+
+        this.startPresentationDialog = new StartPresentationDialog(
+            this.root,
+            (selection: PlacementSelection) => {
+                // onConfirm — dialog is disposed by StartPresentationDialog
+                this.startPresentationDialog = null
+                this.onOpenAudience(selection)
+            },
+            () => {
+                // onCancel — dialog is disposed by StartPresentationDialog
+                this.startPresentationDialog = null
+            }
+        )
+    }
+
+    /**
+     * Close the Start Presentation dialog if open.
+     */
+    closeStartPresentationDialog(): void {
+        if (this.startPresentationDialog) {
+            this.startPresentationDialog.dispose()
+            this.startPresentationDialog = null
+        }
     }
 
     /**
@@ -770,6 +808,12 @@ export class PresenterView {
         if (this.helpDialog) {
             this.helpDialog.dispose()
             this.helpDialog = null
+        }
+
+        // Close Start Presentation dialog if open
+        if (this.startPresentationDialog) {
+            this.startPresentationDialog.dispose()
+            this.startPresentationDialog = null
         }
 
         this.clearClock()

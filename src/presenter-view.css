@@ -25,6 +25,7 @@
     color: #e0e0e0;
     font-family: system-ui, -apple-system, sans-serif;
     overflow: hidden;
+    position: relative;
 }
 
 /* ---------------------------------------------------------------------------
@@ -1153,4 +1154,327 @@
 .pv-popup-block-close:focus-visible {
     outline: 2px solid #ffffff;
     outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------------------
+   Start Presentation Dialog (v0.3D.2B) — screen selection modal
+   ------------------------------------------------------------------------ */
+
+.spd-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* Dark backdrop behind the dialog */
+.spd-backdrop {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(10, 10, 20, 0.85);
+    backdrop-filter: blur(4px);
+}
+
+/* Centered dialog box */
+.spd-dialog {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    width: 90%;
+    max-width: 520px;
+    max-height: 80vh;
+    background: #1a1a2e;
+    border-radius: 12px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
+    overflow: hidden;
+}
+
+/* Dialog header */
+.spd-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 20px;
+    background: #16213e;
+    flex-shrink: 0;
+}
+
+.spd-title {
+    font-size: 18px;
+    font-weight: 700;
+    color: #ffffff;
+    margin: 0;
+}
+
+/* Close button */
+.spd-close-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: #888;
+    cursor: pointer;
+    padding: 0;
+    transition: background 0.15s, color 0.15s;
+}
+
+.spd-close-btn:hover {
+    background: #2a2a4a;
+    color: #e0e0e0;
+}
+
+.spd-close-btn:focus-visible {
+    outline: 2px solid #7aa2f7;
+    outline-offset: 2px;
+}
+
+/* Dialog content */
+.spd-content {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 20px;
+}
+
+.spd-instruction {
+    font-size: 14px;
+    color: #e0e0e0;
+    margin: 0 0 16px;
+}
+
+/* Screen list */
+.spd-screen-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+/* Placement item (radio-style) */
+.spd-placement-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px;
+    border-radius: 8px;
+    border: 2px solid transparent;
+    background: #16213e;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+}
+
+.spd-placement-item:hover {
+    background: #1e1e3e;
+}
+
+.spd-placement-item:focus-visible {
+    outline: 2px solid #7aa2f7;
+    outline-offset: 2px;
+}
+
+.spd-placement-item.spd-selected {
+    border-color: #7aa2f7;
+    background: #1e1e3e;
+}
+
+/* Radio icon */
+.spd-radio {
+    display: flex;
+    align-items: center;
+    padding-top: 2px;
+    flex-shrink: 0;
+}
+
+.spd-radio-icon {
+    color: #888;
+    transition: color 0.15s;
+}
+
+.spd-selected .spd-radio-icon {
+    color: #7aa2f7;
+}
+
+/* Placement info */
+.spd-placement-info {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.spd-placement-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: #e0e0e0;
+    margin-bottom: 2px;
+}
+
+.spd-placement-desc {
+    font-size: 12px;
+    color: #888;
+}
+
+/* Status message */
+.spd-status {
+    margin-top: 12px;
+    font-size: 13px;
+    color: #f0a500;
+}
+
+/* Dialog footer */
+.spd-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 20px;
+    background: #16213e;
+    flex-shrink: 0;
+    gap: 12px;
+}
+
+.spd-footer-actions {
+    display: flex;
+    gap: 8px;
+}
+
+/* Buttons */
+.spd-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 16px;
+    border: none;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s, opacity 0.15s;
+}
+
+.spd-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.spd-btn-secondary {
+    background: #2a2a4a;
+    color: #e0e0e0;
+}
+
+.spd-btn-secondary:hover:not(:disabled) {
+    background: #3a3a5a;
+}
+
+.spd-btn-primary {
+    background: #7aa2f7;
+    color: #1a1a2e;
+}
+
+.spd-btn-primary:hover:not(:disabled) {
+    background: #89b4fa;
+}
+
+.spd-btn:focus-visible {
+    outline: 2px solid #7aa2f7;
+    outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------------------
+   Audience View Fullscreen Control (v0.3D.2B)
+   Centered bottom toolbar with auto-hide behavior.
+   Styled to match Presenter Toolbar design language.
+   ------------------------------------------------------------------------ */
+
+.av-fullscreen-toolbar {
+    position: fixed;
+    bottom: 60px;
+    left: 50%;
+    transform: translateX(-50%) translateY(0);
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 16px;
+    background: #505D70;
+    border-radius: 10px;
+    user-select: none;
+    transition: opacity 0.3s ease, transform 0.3s ease;
+    opacity: 1;
+    pointer-events: auto;
+}
+
+/* Hidden state — faded out and slightly shifted down */
+.av-fullscreen-toolbar.av-hidden {
+    opacity: 0;
+    transform: translateX(-50%) translateY(12px);
+    pointer-events: none;
+}
+
+/* Visible state — shown on mouse move */
+.av-fullscreen-toolbar.av-visible {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+    pointer-events: auto;
+}
+
+.av-fullscreen-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: #e0e0e0;
+    cursor: pointer;
+    padding: 0;
+    transition: background 0.15s ease, color 0.15s ease;
+    font-family: inherit;
+}
+
+.av-fullscreen-btn:hover {
+    background: #4a5a72;
+    color: #ffffff;
+}
+
+.av-fullscreen-btn:focus-visible {
+    outline: 2px solid #7aa2f7;
+    outline-offset: 2px;
+}
+
+/* Legacy class — kept for backward compatibility with tests */
+.av-fullscreen-btn.av-fullscreen-active {
+    display: none;
+}
+
+.av-fullscreen-error {
+    position: fixed;
+    bottom: 60px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 60;
+    padding: 8px 16px;
+    background: #c0392b;
+    color: #ffffff;
+    border-radius: 6px;
+    font-size: 13px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+    animation: av-fade-out 3s forwards;
+}
+
+@keyframes av-fade-out {
+    0%, 70% { opacity: 1; }
+    100% { opacity: 0; pointer-events: none; }
 }

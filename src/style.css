@@ -96,7 +96,3 @@ body,
   font-size: 14px;
 }
 
-/* Hide status bar in fullscreen presentation mode */
-:fullscreen #status {
-  display: none;
-}

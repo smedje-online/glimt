@@ -25,6 +25,7 @@ import type { SlideRenderer } from './renderer'
 import { PresenterView } from './presenter-view'
 import { AudienceView } from './audience-view'
 import { AudienceWindowOpener } from './audience-window-opener'
+import type { PlacementSelection } from './start-presentation-dialog'
 import { ConsoleOverflowReporter, MultiReporter, OverflowChecker, OverflowResultStore } from './overflow'
 import { SHORTCUT_REGISTRY, matchesShortcut } from './keyboard-shortcuts'
 
@@ -184,9 +185,11 @@ export class PresentationModeCoordinator {
             this.slides,
             this.renderer,
             this.overflowResultStore,
-            () => {
+            (selection?: PlacementSelection) => {
                 // onOpenAudience callback — delegates to the coordinator's opener
-                this.audienceOpener.open()
+                // If the audience window is already open, reuse it.
+                // Otherwise, open with the selected screen placement.
+                this.audienceOpener.open(selection?.type === 'screen' ? { screen: selection.screen } : undefined)
             }
         )
     }
@@ -362,10 +365,14 @@ export class PresentationModeCoordinator {
                 }
             }
 
-            // Check if Slide Overview or Keyboard Shortcuts Help is open — if so, let them handle keyboard input
+            // If any overlay/dialog is open, let it handle keyboard input.
+            // Only one modal may be active at a time — do not allow P to
+            // replace an existing overlay.
             const overviewOpen = document.getElementById('slide-overview') !== null
             const helpOpen = document.getElementById('keyboard-shortcuts-help') !== null
-            if (overviewOpen || helpOpen) {
+            const startPresentationOpen = document.getElementById('start-presentation-dialog') !== null
+
+            if (overviewOpen || helpOpen || startPresentationOpen) {
                 return
             }
 
@@ -425,7 +432,8 @@ export class PresentationModeCoordinator {
 
             case 'open-audience':
                 if (this.currentMode === 'presenter') {
-                    this.audienceOpener.open()
+                    // Open the Start Presentation dialog via PresenterView
+                    this.presenterView?.openStartPresentationDialog()
                 }
                 break
         }

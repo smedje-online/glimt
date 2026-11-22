@@ -3,6 +3,7 @@ import { parseDocument } from './document'
 import { MarkdownItRenderer } from './renderer'
 import { PresentationRuntime } from './runtime'
 import { AudienceView } from './audience-view'
+import { AudienceViewFullscreen } from './audience-view-fullscreen'
 import { PresenterSync, AudienceSync } from './sync'
 import { PresentationModeCoordinator } from './presentation-mode'
 import { OverflowChecker } from './overflow'
@@ -96,8 +97,8 @@ if (role === 'presenter') {
     <div id="slides">
       ${slidesHtml}
     </div>
+    <div id="status"></div>
   </main>
-  <div id="status"></div>
 `
 
     const slideContainer =
@@ -112,6 +113,12 @@ if (role === 'presenter') {
         slideContainer,
         statusElement
     )
+
+    // Initialize fullscreen control for audience mode
+    const presentationEl = document.getElementById('presentation')
+    const fullscreenControl = presentationEl
+        ? new AudienceViewFullscreen(presentationEl)
+        : null
 
     // Initialize overflow checker for audience mode
     const overflowChecker = new OverflowChecker()
@@ -140,6 +147,7 @@ if (role === 'presenter') {
         overflowChecker.dispose()
         audienceSync.dispose()
         audienceView.dispose()
+        fullscreenControl?.dispose()
     })
 
     // No keyboard navigation for audience
@@ -151,8 +159,8 @@ if (role === 'presenter') {
     <div id="slides">
       ${slidesHtml}
     </div>
+    <div id="status"></div>
   </main>
-  <div id="status"></div>
 `
 
     const slideContainer =

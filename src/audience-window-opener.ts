@@ -4,10 +4,22 @@
 // Opens and reuses a browser window for the Audience View.
 // Constructs the correct URL, handles window reuse, and reports popup-block
 // failures via a callback.
+//
+// v0.3D.2B: Supports screen-targeted opening with specific geometry.
 // ---------------------------------------------------------------------------
+
+import type { ScreenInfo } from './screen-discovery'
 
 export interface AudienceWindowOpenerOptions {
   onPopupBlocked?: () => void
+}
+
+/**
+ * Options for opening the Audience View with screen-specific placement.
+ */
+export interface AudienceOpenOptions {
+  /** Target screen for placement (optional — if absent, use default placement) */
+  screen?: ScreenInfo
 }
 
 export class AudienceWindowOpener {
@@ -29,12 +41,12 @@ export class AudienceWindowOpener {
   }
 
   /**
-   * Feature string for the Audience View popup window.
+   * Default feature string for the Audience View popup window.
    * Requests a separate browser window with sensible initial dimensions
    * suitable for a secondary monitor. Browser settings may override this
    * and open a tab instead.
    */
-  static readonly WINDOW_FEATURES = 'popup=yes,width=1280,height=720'
+  static readonly DEFAULT_WINDOW_FEATURES = 'popup=yes,width=1280,height=720'
 
   /**
    * Name for the Audience View window, used for reuse and focus.
@@ -47,10 +59,14 @@ export class AudienceWindowOpener {
    * If the window is closed or never opened, open a new one.
    * If window.open() returns null (popup blocked), call onPopupBlocked.
    *
-   * Requests a separate popup window via the third argument. Browser
-   * settings may override this and open a tab instead.
+   * @param options Optional screen placement info. If provided, positions
+   *                the window on the specified screen.
+   *
+   * IMPORTANT: This method must be called synchronously from a user gesture
+   * (e.g., click handler) to avoid being blocked by popup blockers.
+   * Do not await async operations before calling window.open().
    */
-  open() {
+  open(options?: AudienceOpenOptions) {
     // Reuse existing window if still open
     if (this.window && !this.window.closed) {
       this.window.focus()
@@ -58,12 +74,18 @@ export class AudienceWindowOpener {
     }
 
     const url = this.buildAudienceUrl()
+    let features = this.buildWindowFeatures(options?.screen)
+
+    // If screen geometry is unusable, fall back to default placement
+    if (features === null) {
+      features = AudienceWindowOpener.DEFAULT_WINDOW_FEATURES
+    }
 
     try {
       const opened = window.open(
         url,
         AudienceWindowOpener.WINDOW_NAME,
-        AudienceWindowOpener.WINDOW_FEATURES
+        features
       )
       if (!opened) {
         // Popup blocked by browser
@@ -75,6 +97,54 @@ export class AudienceWindowOpener {
       // window.open() threw — treat as popup blocked
       this.onPopupBlocked?.()
     }
+  }
+
+  /**
+   * Minimum usable popup window dimensions.
+   */
+  static readonly MIN_WIDTH = 320
+  static readonly MIN_HEIGHT = 240
+
+  /**
+   * Build the window features string for window.open().
+   * If a target screen is provided, position the window on that screen
+   * with dimensions that fit within the screen's geometry.
+   * 
+   * Returns null if the screen geometry is too small for a usable popup,
+   * signaling the caller to fall back to manual placement.
+   */
+  buildWindowFeatures(screen?: ScreenInfo): string | null {
+    if (!screen) {
+      return AudienceWindowOpener.DEFAULT_WINDOW_FEATURES
+    }
+
+    // Validate screen geometry — reject non-finite or negative dimensions
+    if (!isFinite(screen.left) || !isFinite(screen.top) ||
+        !isFinite(screen.width) || !isFinite(screen.height) ||
+        screen.width <= 0 || screen.height <= 0) {
+      return null
+    }
+
+    // Calculate window dimensions that fit within the screen,
+    // leaving some margin for browser chrome and taskbars.
+    const margin = 40
+    let width = Math.min(1280, screen.width - margin * 2)
+    let height = Math.min(720, screen.height - margin * 2)
+
+    // Ensure minimum usable dimensions
+    width = Math.max(AudienceWindowOpener.MIN_WIDTH, width)
+    height = Math.max(AudienceWindowOpener.MIN_HEIGHT, height)
+
+    // If the screen is too small even for minimum dimensions, fall back to manual placement
+    if (width > screen.width || height > screen.height) {
+      return null
+    }
+
+    // Center the window on the target screen
+    const left = screen.left + Math.round((screen.width - width) / 2)
+    const top = screen.top + Math.round((screen.height - height) / 2)
+
+    return `popup=yes,left=${left},top=${top},width=${width},height=${height}`
   }
 
   /**
