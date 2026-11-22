@@ -25,6 +25,7 @@ import type { Slide } from './document'
 import type { SlideRenderer } from './renderer'
 import type { OverflowResultStore } from './overflow'
 import { SLIDE_WIDTH, SLIDE_HEIGHT } from './overflow'
+import { SHORTCUT_REGISTRY, matchesShortcut } from './keyboard-shortcuts'
 
 // ---------------------------------------------------------------------------
 // SlideOverview
@@ -434,6 +435,9 @@ export class SlideOverview {
     // -----------------------------------------------------------------------
 
     private attachKeyboardHandler(): void {
+        // Pre-filter overview shortcuts from the registry
+        const overviewShortcuts = SHORTCUT_REGISTRY.filter(s => s.context === 'overview')
+
         this.keydownHandler = (event: KeyboardEvent) => {
             if (this.disposed) return
 
@@ -456,84 +460,69 @@ export class SlideOverview {
             const total = this.slides.length
             const cols = this.getGridColumns()
 
-            switch (event.key) {
-                case 'ArrowRight':
-                    event.preventDefault()
-                    this.selectThumbnail(Math.min(this.selectedIndex + 1, total - 1))
-                    break
-
-                case 'ArrowLeft':
-                    event.preventDefault()
-                    this.selectThumbnail(Math.max(this.selectedIndex - 1, 0))
-                    break
-
-                case 'ArrowDown':
-                    event.preventDefault()
-                    this.selectThumbnail(Math.min(this.selectedIndex + cols, total - 1))
-                    break
-
-                case 'ArrowUp':
-                    event.preventDefault()
-                    this.selectThumbnail(Math.max(this.selectedIndex - cols, 0))
-                    break
-
-                case 'PageDown':
-                    event.preventDefault()
-                    this.selectThumbnail(Math.min(this.selectedIndex + cols * 3, total - 1))
-                    break
-
-                case 'PageUp':
-                    event.preventDefault()
-                    this.selectThumbnail(Math.max(this.selectedIndex - cols * 3, 0))
-                    break
-
-                case 'Home':
-                    event.preventDefault()
-                    this.selectThumbnail(0)
-                    break
-
-                case 'End':
-                    event.preventDefault()
-                    this.selectThumbnail(total - 1)
-                    break
-
-                case 'Enter':
-                case ' ':
-                    // Rely on native HTML button activation for visibility buttons, the Close
-                    // button, and thumbnail navigation buttons. Browsers fire click events on
-                    // focused buttons when Enter/Space is pressed, so we must NOT manually invoke
-                    // their handlers here — that would cause double activation.
-                    // Only activate the selected slide when focus is on the overview grid itself.
-                    const focused = document.activeElement
-                    if (focused instanceof HTMLElement) {
-                        // If focus is on a button, let native activation handle it.
-                        // Do NOT call preventDefault() — the browser needs to fire the click event.
-                        if (focused.classList.contains('so-thumbnail-visibility-btn')
-                            || focused.classList.contains('so-close-btn')
-                            || focused.classList.contains('so-thumbnail-btn')) {
-                            break
+            // Match against overview shortcuts from the registry
+            for (const shortcut of overviewShortcuts) {
+                if (matchesShortcut(event, shortcut)) {
+                    // For Enter/Space, check if focus is on a button — let native activation handle it
+                    if (shortcut.actionId === 'overview-activate') {
+                        const focused = document.activeElement
+                        if (focused instanceof HTMLElement) {
+                            if (focused.classList.contains('so-thumbnail-visibility-btn')
+                                || focused.classList.contains('so-close-btn')
+                                || focused.classList.contains('so-thumbnail-btn')) {
+                                // Native button activation — do nothing
+                                return
+                            }
                         }
+                        // Focus is on the grid or elsewhere — navigate to selected slide
+                        event.preventDefault()
+                        this.navigateAndClose(this.selectedIndex)
+                        return
                     }
 
-                    // Focus is on the overview grid or elsewhere — navigate to selected slide
                     event.preventDefault()
-                    this.navigateAndClose(this.selectedIndex)
-                    break
-
-                case 'Escape':
-                    event.preventDefault()
-                    this.closeWithoutNavigation()
-                    break
-
-                // 'O' toggles the overview — since we're already open, this closes it
-                case 'o':
-                case 'O':
-                    event.preventDefault()
-                    this.closeWithoutNavigation()
-                    break
+                    this.handleOverviewAction(shortcut.actionId, total, cols)
+                    return
+                }
             }
         }
         document.addEventListener('keydown', this.keydownHandler)
+    }
+
+    /**
+     * Handle an overview action identified by its action ID from the registry.
+     */
+    private handleOverviewAction(actionId: string, total: number, cols: number): void {
+        switch (actionId) {
+            case 'overview-right':
+                this.selectThumbnail(Math.min(this.selectedIndex + 1, total - 1))
+                break
+            case 'overview-left':
+                this.selectThumbnail(Math.max(this.selectedIndex - 1, 0))
+                break
+            case 'overview-down':
+                this.selectThumbnail(Math.min(this.selectedIndex + cols, total - 1))
+                break
+            case 'overview-up':
+                this.selectThumbnail(Math.max(this.selectedIndex - cols, 0))
+                break
+            case 'overview-page-down':
+                this.selectThumbnail(Math.min(this.selectedIndex + cols * 3, total - 1))
+                break
+            case 'overview-page-up':
+                this.selectThumbnail(Math.max(this.selectedIndex - cols * 3, 0))
+                break
+            case 'overview-home':
+                this.selectThumbnail(0)
+                break
+            case 'overview-end':
+                this.selectThumbnail(total - 1)
+                break
+            case 'overview-close':
+            case 'overview-close-o':
+                this.closeWithoutNavigation()
+                break
+        }
     }
 
     private detachKeyboardHandler(): void {

@@ -331,6 +331,42 @@ describe('PresentationModeCoordinator', () => {
         coordinator.dispose()
     })
 
+    it('F key toggles from presentation mode back to presenter mode', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        // Enter presentation mode
+        coordinator.toggle()
+        expect(coordinator.mode).toBe('presentation')
+
+        // F should toggle back to presenter mode
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f' }))
+        expect(coordinator.mode).toBe('presenter')
+
+        coordinator.dispose()
+    })
+
+    it('F key toggles back and forth multiple times', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        // presenter → presentation
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f' }))
+        expect(coordinator.mode).toBe('presentation')
+
+        // presentation → presenter
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'F' }))
+        expect(coordinator.mode).toBe('presenter')
+
+        // presenter → presentation again
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f' }))
+        expect(coordinator.mode).toBe('presentation')
+
+        coordinator.dispose()
+    })
+
     it('Escape returns to presenter mode from presentation mode', () => {
         const coordinator = new PresentationModeCoordinator(
             container, runtime, slides, renderer, slidesHtml
@@ -398,6 +434,66 @@ describe('PresentationModeCoordinator', () => {
         // Home still works
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home' }))
         expect(runtime.activeIndex).toBe(0)
+
+        coordinator.dispose()
+    })
+
+    it('Home key skips hidden slides at the beginning', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        // Hide slides 0 and 1
+        runtime.hideSlide(0)
+        runtime.hideSlide(1)
+
+        // Navigate to slide 3
+        runtime.goTo(3)
+
+        // Home should go to slide 2 (first visible)
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home' }))
+        expect(runtime.activeIndex).toBe(2)
+
+        coordinator.dispose()
+    })
+
+    it('End key skips hidden slides at the end', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        // Hide slides 4 and 3
+        runtime.hideSlide(4)
+        runtime.hideSlide(3)
+
+        // Navigate to slide 0
+        runtime.goTo(0)
+
+        // End should go to slide 2 (last visible)
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'End' }))
+        expect(runtime.activeIndex).toBe(2)
+
+        coordinator.dispose()
+    })
+
+    it('Home and End work with hidden slides at both boundaries', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        // Hide slides 0, 1, 3, 4 — only slide 2 is visible
+        runtime.hideSlide(0)
+        runtime.hideSlide(1)
+        runtime.hideSlide(3)
+        runtime.hideSlide(4)
+
+        // Home should go to slide 2
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home' }))
+        expect(runtime.activeIndex).toBe(2)
+
+        // End should also go to slide 2
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'End' }))
+        expect(runtime.activeIndex).toBe(2)
 
         coordinator.dispose()
     })

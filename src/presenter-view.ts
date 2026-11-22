@@ -13,6 +13,7 @@ import type { OverflowResultStore } from './overflow'
 import { SLIDE_WIDTH, SLIDE_HEIGHT } from './overflow'
 import { PresenterToolbar } from './presenter-toolbar'
 import { SlideOverview } from './slide-overview'
+import { KeyboardShortcutsHelp } from './keyboard-shortcuts-help'
 
 // ---------------------------------------------------------------------------
 // Pure calculation functions (testable without DOM)
@@ -89,6 +90,9 @@ export class PresenterView {
     // Slide Overview — lazily created, disposed on close
     private overview: SlideOverview | null = null
 
+    // Keyboard Shortcuts Help — lazily created, disposed on close
+    private helpDialog: KeyboardShortcutsHelp | null = null
+
     constructor(
         container: HTMLElement,
         runtime: PresentationRuntime,
@@ -115,14 +119,13 @@ export class PresenterView {
         const rightColumn = this.root.querySelector<HTMLElement>('.pv-column-right')!
         this.toolbar = new PresenterToolbar(rightColumn, runtime)
 
-        // Wire up the Overview button in the header
-        const overviewBtn = this.root.querySelector<HTMLElement>('.pv-control[aria-label="Overview"]')!
-        overviewBtn.style.pointerEvents = 'auto'
-        overviewBtn.style.cursor = 'pointer'
-        overviewBtn.style.opacity = '1'
-        overviewBtn.addEventListener('click', () => {
-            this.toggleOverview()
-        })
+        // Wire up the Help button in the header
+        const headerHelpBtn = this.root.querySelector<HTMLButtonElement>('#pv-header-help')!
+        if (headerHelpBtn) {
+            headerHelpBtn.addEventListener('click', () => {
+                this.toggleHelp()
+            })
+        }
 
         // Wire up the Overview button in the toolbar
         const toolbarOverviewBtn = this.root.querySelector<HTMLButtonElement>('#pv-toolbar-overview')!
@@ -136,6 +139,7 @@ export class PresenterView {
                 this.toggleOverview()
             })
         }
+
 
         // Start clock
         const clockEl = this.root.querySelector<HTMLElement>('#presenter-clock')!
@@ -541,6 +545,10 @@ export class PresenterView {
      */
     openOverview(): void {
         if (this.disposed || this.overview) return
+        // Close help dialog if open — only one overlay at a time
+        if (this.helpDialog) {
+            this.closeHelp()
+        }
 
         this.overview = new SlideOverview(
             this.root,
@@ -570,6 +578,46 @@ export class PresenterView {
     }
 
     // -----------------------------------------------------------------------
+    // Keyboard Shortcuts Help
+    // -----------------------------------------------------------------------
+
+    /**
+     * Toggle the Keyboard Shortcuts Help dialog. Opens it if closed, closes it if open.
+     */
+    toggleHelp(): void {
+        if (this.disposed) return
+        if (this.helpDialog) {
+            this.closeHelp()
+        } else {
+            this.openHelp()
+        }
+    }
+
+    /**
+     * Open the Keyboard Shortcuts Help dialog.
+     */
+    openHelp(): void {
+        if (this.disposed || this.helpDialog) return
+        // Close overview if open — only one overlay at a time
+        if (this.overview) {
+            this.closeOverview()
+        }
+        this.helpDialog = new KeyboardShortcutsHelp(this.root, () => {
+            this.helpDialog = null
+        })
+    }
+
+    /**
+     * Close the Keyboard Shortcuts Help dialog if open.
+     */
+    closeHelp(): void {
+        if (this.helpDialog) {
+            this.helpDialog.dispose()
+            this.helpDialog = null
+        }
+    }
+
+    // -----------------------------------------------------------------------
     // Layout construction
     // -----------------------------------------------------------------------
 
@@ -584,11 +632,7 @@ export class PresenterView {
               <div class="pv-overflow-summary" style="display:none"></div>
             </div>
             <div class="pv-controls">
-              <span class="pv-control" aria-label="Overview" title="Overview">⊞</span>
-              <span class="pv-control" aria-label="Minimize" title="Minimize">—</span>
-              <span class="pv-control" aria-label="Maximize" title="Maximize / Restore">□</span>
-              <span class="pv-control pv-control-close" aria-label="Close" title="Close presentation">✕</span>
-              <span class="pv-control pv-control-end" aria-label="End" title="End presentation">⏹</span>
+              <button type="button" id="pv-header-help" class="pv-control pv-control-help" aria-label="Keyboard shortcuts help" title="Keyboard shortcuts help">?</button>
             </div>
           </header>
 
@@ -650,6 +694,12 @@ export class PresenterView {
         if (this.overview) {
             this.overview.dispose()
             this.overview = null
+        }
+
+        // Close help dialog if open
+        if (this.helpDialog) {
+            this.helpDialog.dispose()
+            this.helpDialog = null
         }
 
         this.clearClock()

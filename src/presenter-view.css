@@ -93,14 +93,29 @@
     pointer-events: none;
 }
 
-.pv-control-close {
-    background: #4a2a2a;
-    color: #c06060;
+
+/* Help button in header — active, not a placeholder */
+.pv-control-help {
+    background: #2a2a4a;
+    color: #ffffff;
+    font-size: 16px;
+    font-weight: 700;
+    font-family: system-ui, -apple-system, sans-serif;
+    cursor: pointer;
+    user-select: none;
+    opacity: 1;
+    pointer-events: auto;
+    border: none;
+    border-radius: 6px;
+    width: 32px;
+    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
 }
 
-.pv-control-end {
-    background: #4a2a2a;
-    color: #c06060;
+.pv-control-help:hover {
+    background: #3a3a5a;
 }
 
 /* ---------------------------------------------------------------------------
@@ -923,4 +938,172 @@
     max-width: 100%;
     max-height: 65%;
     object-fit: contain;
+}
+
+/* ---------------------------------------------------------------------------
+   Keyboard Shortcuts Help dialog (v0.3C) — compact centered modal
+   ------------------------------------------------------------------------ */
+
+.ksh-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* Dark backdrop behind the dialog */
+.ksh-backdrop {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(10, 10, 20, 0.85);
+    backdrop-filter: blur(4px);
+}
+
+/* Centered dialog box */
+.ksh-dialog {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    width: 90%;
+    max-width: 520px;
+    max-height: 80vh;
+    background: #1a1a2e;
+    border-radius: 12px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
+    overflow: hidden;
+}
+
+/* ---------------------------------------------------------------------------
+   Help dialog header
+   ------------------------------------------------------------------------ */
+
+.ksh-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 20px;
+    background: #16213e;
+    flex-shrink: 0;
+}
+
+.ksh-title {
+    font-size: 18px;
+    font-weight: 700;
+    color: #ffffff;
+    margin: 0;
+}
+
+/* Close button */
+.ksh-close-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: #888;
+    cursor: pointer;
+    padding: 0;
+    transition: background 0.15s, color 0.15s;
+}
+
+.ksh-close-btn:hover {
+    background: #2a2a4a;
+    color: #e0e0e0;
+}
+
+.ksh-close-btn:focus-visible {
+    outline: 2px solid #7aa2f7;
+    outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------------------
+   Help dialog content — scrollable list of shortcut groups
+   ------------------------------------------------------------------------ */
+
+.ksh-content {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 20px;
+}
+
+/* ---------------------------------------------------------------------------
+   Shortcut group — category heading + list
+   ------------------------------------------------------------------------ */
+
+.ksh-group {
+    margin-bottom: 20px;
+}
+
+.ksh-group:last-child {
+    margin-bottom: 0;
+}
+
+.ksh-group-title {
+    font-size: 13px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #888;
+    margin: 0 0 8px;
+}
+
+/* Context label (e.g., "Presenter Mode") */
+.ksh-context-label {
+    font-size: 12px;
+    font-weight: 500;
+    color: #666;
+    margin: 4px 0 6px;
+    padding-left: 4px;
+    border-left: 2px solid #2a2a4a;
+}
+
+/* ---------------------------------------------------------------------------
+   Shortcut list
+   ------------------------------------------------------------------------ */
+
+.ksh-shortcut-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.ksh-shortcut {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    padding: 6px 0;
+    border-bottom: 1px solid #2a2a4a;
+}
+
+.ksh-shortcut:last-child {
+    border-bottom: none;
+}
+
+.ksh-keys {
+    display: inline-flex;
+    gap: 4px;
+    flex-shrink: 0;
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 14px;
+    font-weight: 600;
+    color: #7aa2f7;
+    min-width: 120px;
+}
+
+.ksh-label {
+    font-size: 14px;
+    color: #e0e0e0;
 }

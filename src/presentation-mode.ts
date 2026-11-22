@@ -25,6 +25,7 @@ import type { SlideRenderer } from './renderer'
 import { PresenterView } from './presenter-view'
 import { AudienceView } from './audience-view'
 import { ConsoleOverflowReporter, MultiReporter, OverflowChecker, OverflowResultStore } from './overflow'
+import { SHORTCUT_REGISTRY, matchesShortcut } from './keyboard-shortcuts'
 
 // ---------------------------------------------------------------------------
 // Display mode type
@@ -345,60 +346,91 @@ export class PresentationModeCoordinator {
                 }
             }
 
-            // Check if Slide Overview is open — if so, let it handle keyboard input
+            // Check if Slide Overview or Keyboard Shortcuts Help is open — if so, let them handle keyboard input
             const overviewOpen = document.getElementById('slide-overview') !== null
-            if (overviewOpen) {
+            const helpOpen = document.getElementById('keyboard-shortcuts-help') !== null
+            if (overviewOpen || helpOpen) {
                 return
             }
 
-            switch (event.key) {
-                case 'f':
-                case 'F':
+            // Registry-driven shortcut matching
+            for (const shortcut of SHORTCUT_REGISTRY) {
+                // Filter by context — skip shortcuts that don't apply to the current mode
+                if (shortcut.context !== 'both' && shortcut.context !== this.currentMode) continue
+                if (matchesShortcut(event, shortcut)) {
                     event.preventDefault()
-                    this.toggle()
+                    this.handleAction(shortcut.actionId)
                     break
-
-                case 'o':
-                case 'O':
-                    if (this.currentMode === 'presenter' && this.presenterView) {
-                        event.preventDefault()
-                        this.presenterView.toggleOverview()
-                    }
-                    break
-
-                case 'Escape':
-                    if (this.currentMode === 'presentation') {
-                        event.preventDefault()
-                        this.enterPresenterMode()
-                    }
-                    break
-
-                // Navigation keys — work in both modes
-                case 'ArrowRight':
-                case 'PageDown':
-                case ' ':
-                    event.preventDefault()
-                    this.runtime.next()
-                    break
-
-                case 'ArrowLeft':
-                case 'PageUp':
-                    event.preventDefault()
-                    this.runtime.previous()
-                    break
-
-                case 'Home':
-                    event.preventDefault()
-                    this.runtime.goTo(0)
-                    break
-
-                case 'End':
-                    event.preventDefault()
-                    this.runtime.goTo(this.runtime.totalSlides - 1)
-                    break
+                }
             }
         }
         document.addEventListener('keydown', this.keydownHandler)
+    }
+
+    /**
+     * Handle a shortcut action identified by its stable actionId.
+     * Maps registry actions to existing behavior.
+     */
+    private handleAction(actionId: string): void {
+        switch (actionId) {
+            case 'navigate-next':
+                this.runtime.next()
+                break
+
+            case 'navigate-previous':
+                this.runtime.previous()
+                break
+
+            case 'navigate-first':
+                // Find the first visible slide, skipping hidden slides at the beginning
+                this.navigateFirstVisible()
+                break
+
+            case 'navigate-last':
+                // Find the last visible slide, skipping hidden slides at the end
+                this.navigateLastVisible()
+                break
+
+            case 'toggle-mode':
+                this.toggle()
+                break
+
+            case 'toggle-overview':
+                if (this.currentMode === 'presenter' && this.presenterView) {
+                    this.presenterView.toggleOverview()
+                }
+                break
+
+            case 'return-to-presenter':
+                if (this.currentMode === 'presentation') {
+                    this.enterPresenterMode()
+                }
+                break
+        }
+    }
+
+    /**
+     * Navigate to the first visible slide, skipping hidden slides at the beginning.
+     */
+    private navigateFirstVisible(): void {
+        for (let i = 0; i < this.runtime.totalSlides; i++) {
+            if (!this.runtime.isSlideHidden(i)) {
+                this.runtime.goTo(i)
+                return
+            }
+        }
+    }
+
+    /**
+     * Navigate to the last visible slide, skipping hidden slides at the end.
+     */
+    private navigateLastVisible(): void {
+        for (let i = this.runtime.totalSlides - 1; i >= 0; i--) {
+            if (!this.runtime.isSlideHidden(i)) {
+                this.runtime.goTo(i)
+                return
+            }
+        }
     }
 
     private detachKeyboardListener(): void {

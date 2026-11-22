@@ -6,6 +6,7 @@ import { AudienceView } from './audience-view'
 import { PresenterSync, AudienceSync } from './sync'
 import { PresentationModeCoordinator } from './presentation-mode'
 import { OverflowChecker } from './overflow'
+import { SHORTCUT_REGISTRY, matchesShortcut } from './keyboard-shortcuts'
 import markdown from './demos/09-slides-HTTP-API-glimt.md?raw'
 import './style.css'
 import './presenter-view.css'
@@ -178,30 +179,40 @@ if (role === 'presenter') {
     overflowChecker.checkSlides(slidesToCheck)
 
     // Local mode: no sync, keyboard navigation enabled (legacy behavior)
+    // Use the shared shortcut registry for navigation shortcuts only
+    const navigationShortcuts = SHORTCUT_REGISTRY.filter(s => s.context === 'both' && s.actionId.startsWith('navigate-'))
     const keydownHandler = (event: KeyboardEvent) => {
-        switch (event.key) {
-            case 'ArrowRight':
-            case 'PageDown':
-            case ' ':
+        for (const shortcut of navigationShortcuts) {
+            if (matchesShortcut(event, shortcut)) {
                 event.preventDefault()
-                runtime.next()
+                switch (shortcut.actionId) {
+                    case 'navigate-next':
+                        runtime.next()
+                        break
+                    case 'navigate-previous':
+                        runtime.previous()
+                        break
+                    case 'navigate-first':
+                        // Find the first visible slide
+                        for (let i = 0; i < runtime.totalSlides; i++) {
+                            if (!runtime.isSlideHidden(i)) {
+                                runtime.goTo(i)
+                                break
+                            }
+                        }
+                        break
+                    case 'navigate-last':
+                        // Find the last visible slide
+                        for (let i = runtime.totalSlides - 1; i >= 0; i--) {
+                            if (!runtime.isSlideHidden(i)) {
+                                runtime.goTo(i)
+                                break
+                            }
+                        }
+                        break
+                }
                 break
-
-            case 'ArrowLeft':
-            case 'PageUp':
-                event.preventDefault()
-                runtime.previous()
-                break
-
-            case 'Home':
-                event.preventDefault()
-                runtime.goTo(0)
-                break
-
-            case 'End':
-                event.preventDefault()
-                runtime.goTo(runtime.totalSlides - 1)
-                break
+            }
         }
     }
     document.addEventListener('keydown', keydownHandler)
