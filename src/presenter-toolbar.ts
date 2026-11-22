@@ -7,13 +7,14 @@
  * Responsibilities:
  * - Display Previous / Next navigation buttons connected to PresentationRuntime.
  * - Disable Previous/Next when no visible slide exists in the requested direction.
- * - Show disabled placeholder buttons for Overview and Fullscreen (future iterations).
+ * - Show disabled placeholder button for Overview (future iterations).
+ * - Show an enabled Open Audience View button.
  * - Show a secondary-actions menu button (⋯) that is disabled when no actions exist.
  *
  * Does NOT:
  * - Introduce a separate navigation state.
  * - Depend on Markdown parsing or HTML rendering.
- * - Implement Overview, Fullscreen, or secondary actions in this iteration.
+ * - Implement Overview or secondary actions in this iteration.
  */
 
 import { PresentationRuntime } from './runtime'
@@ -185,8 +186,8 @@ export class PresenterToolbar {
             <svg class="pv-toolbar-icon" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
           </button>
 
-          <button type="button" id="pv-toolbar-fullscreen" class="pv-toolbar-btn pv-toolbar-btn-disabled" aria-label="Toggle fullscreen (coming soon)" title="Fullscreen — coming soon" disabled>
-            <svg class="pv-toolbar-icon" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+          <button type="button" id="pv-toolbar-open-audience" class="pv-toolbar-btn pv-toolbar-btn-disabled" aria-label="Open Audience View" title="Open Audience View" disabled>
+            <svg class="pv-toolbar-icon" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
           </button>
 
           <button type="button" id="pv-toolbar-more" class="pv-toolbar-btn pv-toolbar-btn-disabled" aria-label="More options" title="More options" disabled>

@@ -1107,3 +1107,50 @@
     font-size: 14px;
     color: #e0e0e0;
 }
+
+/* ---------------------------------------------------------------------------
+   Popup-block toast notification (0.3D.1)
+   ------------------------------------------------------------------------ */
+
+.pv-popup-block-toast {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 200;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 20px;
+    background: #c0392b;
+    color: #ffffff;
+    border-radius: 8px;
+    font-size: 14px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+.pv-popup-block-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: #ffffff;
+    cursor: pointer;
+    font-size: 18px;
+    line-height: 1;
+    padding: 0;
+    transition: background 0.15s;
+}
+
+.pv-popup-block-close:hover {
+    background: rgba(255, 255, 255, 0.2);
+}
+
+.pv-popup-block-close:focus-visible {
+    outline: 2px solid #ffffff;
+    outline-offset: 2px;
+}

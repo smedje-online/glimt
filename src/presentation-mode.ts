@@ -24,6 +24,7 @@ import type { Slide } from './document'
 import type { SlideRenderer } from './renderer'
 import { PresenterView } from './presenter-view'
 import { AudienceView } from './audience-view'
+import { AudienceWindowOpener } from './audience-window-opener'
 import { ConsoleOverflowReporter, MultiReporter, OverflowChecker, OverflowResultStore } from './overflow'
 import { SHORTCUT_REGISTRY, matchesShortcut } from './keyboard-shortcuts'
 
@@ -51,6 +52,7 @@ export class PresentationModeCoordinator {
     private fullscreenChangeHandler: (() => void) | null = null
     private overflowChecker: OverflowChecker | null = null
     private overflowResultStore: OverflowResultStore | null = null
+    private audienceOpener: AudienceWindowOpener
     private disposed = false
     // Monotonically increasing sequence number for fullscreen operations.
     // Each mode transition increments it; stale async fullscreen callbacks
@@ -75,6 +77,15 @@ export class PresentationModeCoordinator {
         const consoleReporter = new ConsoleOverflowReporter()
         const multiReporter = new MultiReporter(consoleReporter, this.overflowResultStore)
         this.overflowChecker = new OverflowChecker(multiReporter)
+
+        // Create Audience Window Opener — owned by the coordinator so it
+        // survives PresenterView dispose/recreate during mode transitions.
+        this.audienceOpener = new AudienceWindowOpener({
+            onPopupBlocked: () => {
+                // If PresenterView exists, let it show the toast
+                this.presenterView?.showPopupBlockToast()
+            }
+        })
 
         // Start in Presenter Mode
         this.mountPresenterView()
@@ -137,6 +148,7 @@ export class PresentationModeCoordinator {
         this.overflowChecker = null
         this.overflowResultStore?.dispose()
         this.overflowResultStore = null
+        this.audienceOpener.dispose()
 
         this.detachKeyboardListener()
         this.detachFullscreenChangeListener()
@@ -171,7 +183,11 @@ export class PresentationModeCoordinator {
             this.runtime,
             this.slides,
             this.renderer,
-            this.overflowResultStore
+            this.overflowResultStore,
+            () => {
+                // onOpenAudience callback — delegates to the coordinator's opener
+                this.audienceOpener.open()
+            }
         )
     }
 
@@ -404,6 +420,12 @@ export class PresentationModeCoordinator {
             case 'return-to-presenter':
                 if (this.currentMode === 'presentation') {
                     this.enterPresenterMode()
+                }
+                break
+
+            case 'open-audience':
+                if (this.currentMode === 'presenter') {
+                    this.audienceOpener.open()
                 }
                 break
         }

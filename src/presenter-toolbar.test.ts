@@ -150,12 +150,17 @@ describe('PresenterToolbar placeholder buttons', () => {
         toolbar.dispose()
     })
 
-    it('renders Fullscreen button in disabled state', () => {
+    it('renders Open Audience View button in disabled state — enabled by PresenterView after wiring', () => {
         const toolbar = new PresenterToolbar(container, runtime)
 
-        const fullscreenBtn = container.querySelector<HTMLButtonElement>('#pv-toolbar-fullscreen')!
-        expect(fullscreenBtn.disabled).toBe(true)
-        expect(fullscreenBtn.classList.contains('pv-toolbar-btn-disabled')).toBe(true)
+        // The toolbar creates the button in a disabled/placeholder state.
+        // PresenterView enables it by removing the disabled attribute and class.
+        // This test verifies the toolbar's initial state before PresenterView wires it.
+        const audienceBtn = container.querySelector<HTMLButtonElement>('#pv-toolbar-open-audience')!
+        expect(audienceBtn.disabled).toBe(true)
+        expect(audienceBtn.classList.contains('pv-toolbar-btn-disabled')).toBe(true)
+        expect(audienceBtn.getAttribute('aria-label')).toBe('Open Audience View')
+        expect(audienceBtn.title).toBe('Open Audience View')
 
         toolbar.dispose()
     })

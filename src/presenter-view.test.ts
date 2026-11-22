@@ -158,7 +158,7 @@ describe('PresenterView scaling', () => {
     }
 
     it('scales both current and next slide previews', () => {
-        const pv = new PresenterView(container, runtime, slides, renderer)
+        const pv = new PresenterView(container, runtime, slides, renderer, null, () => {})
 
         // Flush pending rAF callbacks
         flushRaf()
@@ -176,7 +176,7 @@ describe('PresenterView scaling', () => {
     })
 
     it('scaling is idempotent — repeated calls produce same scale', () => {
-        const pv = new PresenterView(container, runtime, slides, renderer)
+        const pv = new PresenterView(container, runtime, slides, renderer, null, () => {})
 
         // Flush initial rAF
         flushRaf()
@@ -218,7 +218,7 @@ describe('PresenterView scaling', () => {
     })
 
     it('dispose cancels pending animation frame', () => {
-        const pv = new PresenterView(container, runtime, slides, renderer)
+        const pv = new PresenterView(container, runtime, slides, renderer, null, () => {})
 
         // Schedule a refresh — this creates a pending rAF callback
         pv.refreshLayout()
@@ -235,7 +235,7 @@ describe('PresenterView scaling', () => {
     })
 
     it('refreshLayout triggers layout recalculation', () => {
-        const pv = new PresenterView(container, runtime, slides, renderer)
+        const pv = new PresenterView(container, runtime, slides, renderer, null, () => {})
 
         // Flush initial rAF
         flushRaf()
@@ -251,7 +251,7 @@ describe('PresenterView scaling', () => {
     })
 
     it('dispose prevents further layout updates', () => {
-        const pv = new PresenterView(container, runtime, slides, renderer)
+        const pv = new PresenterView(container, runtime, slides, renderer, null, () => {})
         pv.dispose()
 
         // refreshLayout on disposed view should be a no-op
@@ -262,7 +262,7 @@ describe('PresenterView scaling', () => {
     })
 
     it('coalesces multiple rescale requests into one frame', () => {
-        const pv = new PresenterView(container, runtime, slides, renderer)
+        const pv = new PresenterView(container, runtime, slides, renderer, null, () => {})
 
         // Flush initial rAF
         flushRaf()

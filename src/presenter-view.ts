@@ -93,17 +93,23 @@ export class PresenterView {
     // Keyboard Shortcuts Help — lazily created, disposed on close
     private helpDialog: KeyboardShortcutsHelp | null = null
 
+    // Audience View — callback provided by PresentationModeCoordinator
+    private readonly onOpenAudience: () => void
+    private popupToastTimeout: number | null = null
+
     constructor(
         container: HTMLElement,
         runtime: PresentationRuntime,
         slides: Slide[],
         renderer: SlideRenderer,
-        overflowResultStore?: OverflowResultStore | null
+        overflowResultStore: OverflowResultStore | null,
+        onOpenAudience: () => void
     ) {
         this.runtime = runtime
         this.slides = slides
         this.renderer = renderer
         this.overflowResultStore = overflowResultStore ?? null
+        this.onOpenAudience = onOpenAudience
 
         this.root = this.buildLayout()
         container.appendChild(this.root)
@@ -137,6 +143,16 @@ export class PresenterView {
             toolbarOverviewBtn.title = 'Slide overview'
             toolbarOverviewBtn.addEventListener('click', () => {
                 this.toggleOverview()
+            })
+        }
+
+        // Wire up the Open Audience View button in the toolbar
+        const toolbarAudienceBtn = this.root.querySelector<HTMLButtonElement>('#pv-toolbar-open-audience')!
+        if (toolbarAudienceBtn) {
+            toolbarAudienceBtn.disabled = false
+            toolbarAudienceBtn.classList.remove('pv-toolbar-btn-disabled')
+            toolbarAudienceBtn.addEventListener('click', () => {
+                this.openAudienceView()
             })
         }
 
@@ -618,6 +634,60 @@ export class PresenterView {
     }
 
     // -----------------------------------------------------------------------
+    // Audience View
+    // -----------------------------------------------------------------------
+
+    /**
+     * Open (or reuse) the Audience View window via the coordinator's callback.
+     */
+    openAudienceView(): void {
+        if (this.disposed) return
+        this.onOpenAudience()
+    }
+
+    /**
+     * Show a transient toast notification when the browser blocks the popup.
+     * Called by PresentationModeCoordinator when popup is blocked.
+     */
+    showPopupBlockToast(): void {
+        if (this.disposed) return
+
+        // Remove existing toast if present
+        this.hidePopupBlockToast()
+
+        const toast = document.createElement('div')
+        toast.className = 'pv-popup-block-toast'
+        toast.setAttribute('role', 'alert')
+        toast.innerHTML = `
+          <span>Audience View was blocked by your browser. Please allow popups for this site.</span>
+          <button type="button" class="pv-popup-block-close" aria-label="Dismiss">&times;</button>
+        `
+
+        const closeBtn = toast.querySelector<HTMLButtonElement>('.pv-popup-block-close')!
+        closeBtn.addEventListener('click', () => {
+            this.hidePopupBlockToast()
+        })
+
+        this.root.appendChild(toast)
+
+        // Auto-dismiss after 5 seconds
+        this.popupToastTimeout = window.setTimeout(() => {
+            this.hidePopupBlockToast()
+        }, 5000)
+    }
+
+    private hidePopupBlockToast(): void {
+        if (this.popupToastTimeout !== null) {
+            clearTimeout(this.popupToastTimeout)
+            this.popupToastTimeout = null
+        }
+        const existing = this.root.querySelector('.pv-popup-block-toast')
+        if (existing) {
+            existing.remove()
+        }
+    }
+
+    // -----------------------------------------------------------------------
     // Layout construction
     // -----------------------------------------------------------------------
 
@@ -717,6 +787,7 @@ export class PresenterView {
             cancelAnimationFrame(this.pendingScaleFrame)
             this.pendingScaleFrame = null
         }
+        this.hidePopupBlockToast()
         if (this.root.parentNode) {
             this.root.parentNode.removeChild(this.root)
         }

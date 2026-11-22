@@ -50,6 +50,7 @@ export const SHORTCUT_REGISTRY: ShortcutDefinition[] = [
   // Mode — actions available in both presenter and presentation modes
   { actionId: 'toggle-mode', keys: ['f', 'F'], label: 'Toggle Presentation Mode', category: 'Mode', context: 'both' },
   { actionId: 'toggle-overview', keys: ['o', 'O'], label: 'Toggle Slide Overview', category: 'Mode', context: 'presenter' },
+  { actionId: 'open-audience', keys: ['p', 'P'], label: 'Open Audience View', category: 'Mode', context: 'presenter' },
   // Mode — presentation-mode-only actions
   { actionId: 'return-to-presenter', keys: ['Escape'], label: 'Return to Presenter Mode', category: 'Mode', context: 'presentation' },
   // Slide Overview — grid navigation and actions

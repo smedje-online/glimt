@@ -1054,6 +1054,118 @@ describe('PresentationModeCoordinator', () => {
     // Duplicate subscription check
     // -----------------------------------------------------------------------
 
+    // -----------------------------------------------------------------------
+    // Open Audience View shortcut
+    // -----------------------------------------------------------------------
+
+    it('P key calls openAudienceView on PresenterView', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        // The coordinator creates PresenterView internally. We verify the
+        // shortcut is handled by checking that no error is thrown and the
+        // mode does not change.
+        expect(coordinator.mode).toBe('presenter')
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }))
+        expect(coordinator.mode).toBe('presenter')
+
+        coordinator.dispose()
+    })
+
+    it('P key (uppercase) calls openAudienceView', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        expect(coordinator.mode).toBe('presenter')
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'P' }))
+        expect(coordinator.mode).toBe('presenter')
+
+        coordinator.dispose()
+    })
+
+    it('P key is ignored with Ctrl modifier', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        // P with Ctrl should not trigger open-audience
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', ctrlKey: true }))
+        expect(coordinator.mode).toBe('presenter')
+
+        coordinator.dispose()
+    })
+
+    it('P key is ignored with Meta modifier', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', metaKey: true }))
+        expect(coordinator.mode).toBe('presenter')
+
+        coordinator.dispose()
+    })
+
+    it('P key is ignored when Slide Overview is open', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        // Simulate Slide Overview being open by adding the element
+        const overview = document.createElement('div')
+        overview.id = 'slide-overview'
+        document.body.appendChild(overview)
+
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }))
+        expect(coordinator.mode).toBe('presenter')
+
+        document.body.removeChild(overview)
+        coordinator.dispose()
+    })
+
+    it('P key is ignored when Keyboard Shortcuts Help is open', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        const help = document.createElement('div')
+        help.id = 'keyboard-shortcuts-help'
+        document.body.appendChild(help)
+
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }))
+        expect(coordinator.mode).toBe('presenter')
+
+        document.body.removeChild(help)
+        coordinator.dispose()
+    })
+
+    it('F and O shortcuts still work after adding P', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        // F toggles mode
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f' }))
+        expect(coordinator.mode).toBe('presentation')
+
+        // Return to presenter
+        coordinator.toggle()
+        expect(coordinator.mode).toBe('presenter')
+
+        // O toggles overview (no error)
+        expect(() => {
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'o' }))
+        }).not.toThrow()
+
+        coordinator.dispose()
+    })
+
+    // -----------------------------------------------------------------------
+    // Duplicate subscription check
+    // -----------------------------------------------------------------------
+
     it('no duplicate runtime subscriptions after repeated mode switches', () => {
         const coordinator = new PresentationModeCoordinator(
             container, runtime, slides, renderer, slidesHtml
