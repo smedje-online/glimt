@@ -85,6 +85,10 @@ export class PresentationModeCoordinator {
             onPopupBlocked: () => {
                 // If PresenterView exists, let it show the toast
                 this.presenterView?.showPopupBlockToast()
+            },
+            onStateChange: (isOpen) => {
+                // Notify the presenter view that the audience window state changed
+                this.presenterView?.onAudienceWindowStateChange(isOpen)
             }
         })
 
@@ -102,6 +106,34 @@ export class PresentationModeCoordinator {
      */
     get mode(): DisplayMode {
         return this.currentMode
+    }
+
+    /**
+     * Check if the managed Audience View window is currently open.
+     */
+    isAudienceViewOpen(): boolean {
+        return this.audienceOpener.isOpen()
+    }
+
+    /**
+     * Close the managed Audience View window.
+     * No-op if no managed window is open.
+     */
+    closeAudienceView(): void {
+        this.audienceOpener.closeManagedWindow()
+    }
+
+    /**
+     * Toggle the managed Audience View window.
+     * If open, closes it. If closed, opens the Start Presentation dialog.
+     * This matches the toolbar button behavior exactly.
+     */
+    toggleAudienceView(): void {
+        if (this.audienceOpener.isOpen()) {
+            this.closeAudienceView()
+        } else {
+            this.presenterView?.openStartPresentationDialog()
+        }
     }
 
     /**
@@ -149,6 +181,7 @@ export class PresentationModeCoordinator {
         this.overflowChecker = null
         this.overflowResultStore?.dispose()
         this.overflowResultStore = null
+        this.audienceOpener.stopPolling()
         this.audienceOpener.dispose()
 
         this.detachKeyboardListener()
@@ -189,9 +222,24 @@ export class PresentationModeCoordinator {
                 // onOpenAudience callback — delegates to the coordinator's opener
                 // If the audience window is already open, reuse it.
                 // Otherwise, open with the selected screen placement.
-                this.audienceOpener.open(selection?.type === 'screen' ? { screen: selection.screen } : undefined)
+                const success = this.audienceOpener.open(selection?.type === 'screen' ? { screen: selection.screen } : undefined)
+                // Only notify PresenterView of open state if the window actually opened.
+                // On failure, onStateChange(false) is not fired; the button stays in Open state.
+                if (success) {
+                    this.presenterView?.onAudienceWindowStateChange(true)
+                }
+            },
+            () => {
+                // onCloseAudience callback — close the managed window
+                this.closeAudienceView()
             }
         )
+
+        // Sync audience view state from the opener, which survives mode transitions.
+        // This ensures the toolbar button reflects the correct state after F → Presenter Mode.
+        if (this.audienceOpener.isOpen()) {
+            this.presenterView.onAudienceWindowStateChange(true)
+        }
     }
 
     private mountPresentationView(): void {
@@ -432,8 +480,9 @@ export class PresentationModeCoordinator {
 
             case 'open-audience':
                 if (this.currentMode === 'presenter') {
-                    // Open the Start Presentation dialog via PresenterView
-                    this.presenterView?.openStartPresentationDialog()
+                    // Toggle: close if open, open Start Presentation dialog if closed.
+                    // Routes through the same logic as the toolbar button.
+                    this.toggleAudienceView()
                 }
                 break
         }

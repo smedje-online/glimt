@@ -98,9 +98,11 @@ export class PresenterView {
     // Start Presentation Dialog — lazily created, disposed on close
     private startPresentationDialog: StartPresentationDialog | null = null
 
-    // Audience View — callback provided by PresentationModeCoordinator
+    // Audience View — callbacks provided by PresentationModeCoordinator
     private readonly onOpenAudience: (selection?: PlacementSelection) => void
+    private readonly onCloseAudience: () => void
     private popupToastTimeout: number | null = null
+    private audienceViewOpen = false
 
     constructor(
         container: HTMLElement,
@@ -108,13 +110,15 @@ export class PresenterView {
         slides: Slide[],
         renderer: SlideRenderer,
         overflowResultStore: OverflowResultStore | null,
-        onOpenAudience: (selection?: PlacementSelection) => void
+        onOpenAudience: (selection?: PlacementSelection) => void,
+        onCloseAudience: () => void
     ) {
         this.runtime = runtime
         this.slides = slides
         this.renderer = renderer
         this.overflowResultStore = overflowResultStore ?? null
         this.onOpenAudience = onOpenAudience
+        this.onCloseAudience = onCloseAudience
 
         this.root = this.buildLayout()
         container.appendChild(this.root)
@@ -151,13 +155,19 @@ export class PresenterView {
             })
         }
 
-        // Wire up the Open Audience View button in the toolbar
+        // Wire up the Open/Close Audience View button in the toolbar
         const toolbarAudienceBtn = this.root.querySelector<HTMLButtonElement>('#pv-toolbar-open-audience')!
         if (toolbarAudienceBtn) {
             toolbarAudienceBtn.disabled = false
             toolbarAudienceBtn.classList.remove('pv-toolbar-btn-disabled')
             toolbarAudienceBtn.addEventListener('click', () => {
-                this.openStartPresentationDialog()
+                if (this.audienceViewOpen) {
+                    // Close the managed Audience View
+                    this.onCloseAudience()
+                } else {
+                    // Open the Start Presentation dialog
+                    this.openStartPresentationDialog()
+                }
             })
         }
 
@@ -664,6 +674,9 @@ export class PresenterView {
             (selection: PlacementSelection) => {
                 // onConfirm — dialog is disposed by StartPresentationDialog
                 this.startPresentationDialog = null
+                // Do not optimistically set audienceViewOpen here.
+                // The coordinator will call onAudienceWindowStateChange(true) only
+                // if the window actually opened successfully.
                 this.onOpenAudience(selection)
             },
             () => {
@@ -671,6 +684,42 @@ export class PresenterView {
                 this.startPresentationDialog = null
             }
         )
+    }
+
+    /**
+     * Called by PresentationModeCoordinator when the audience window's
+     * open/closed state changes (e.g., via polling or explicit close).
+     */
+    onAudienceWindowStateChange(isOpen: boolean): void {
+        if (this.disposed) return
+        this.audienceViewOpen = isOpen
+        this.updateAudienceButton()
+    }
+
+    /**
+     * Update the Audience View toolbar button to reflect the current state.
+     */
+    private updateAudienceButton(): void {
+        if (this.disposed) return
+
+        const btn = this.root.querySelector<HTMLButtonElement>('#pv-toolbar-open-audience')!
+        if (!btn) return
+
+        if (this.audienceViewOpen) {
+            // Window is open — show Close icon (monitor-x) and label
+            btn.setAttribute('aria-label', 'Close Audience View')
+            btn.title = 'Close Audience View'
+            btn.innerHTML = `
+                <svg class="pv-toolbar-icon" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m14.5 12.5l-5-5m0 5l5-5"/><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M12 17v4m-4 0h8"/></svg>
+            `
+        } else {
+            // Window is closed — show Open icon (monitor-play) and label
+            btn.setAttribute('aria-label', 'Open Audience View')
+            btn.title = 'Open Audience View'
+            btn.innerHTML = `
+                <svg class="pv-toolbar-icon" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M15.033 9.44a.647.647 0 0 1 0 1.12l-4.065 2.352a.645.645 0 0 1-.968-.56V7.648a.645.645 0 0 1 .967-.56zM12 17v4m-4 0h8"/></svg>
+            `
+        }
     }
 
     /**

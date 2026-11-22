@@ -12,6 +12,8 @@ import type { ScreenInfo } from './screen-discovery'
 
 export interface AudienceWindowOpenerOptions {
   onPopupBlocked?: () => void
+  /** Called when the managed window's open/closed state changes */
+  onStateChange?: (isOpen: boolean) => void
 }
 
 /**
@@ -25,9 +27,12 @@ export interface AudienceOpenOptions {
 export class AudienceWindowOpener {
   private window: Window | null = null
   private onPopupBlocked?: () => void
+  private onStateChange?: (isOpen: boolean) => void
+  private pollTimer: number | null = null
 
   constructor(options?: AudienceWindowOpenerOptions) {
     this.onPopupBlocked = options?.onPopupBlocked
+    this.onStateChange = options?.onStateChange
   }
 
   /**
@@ -59,6 +64,8 @@ export class AudienceWindowOpener {
    * If the window is closed or never opened, open a new one.
    * If window.open() returns null (popup blocked), call onPopupBlocked.
    *
+   * @returns true if the window is now open (newly opened or reused), false otherwise.
+   *
    * @param options Optional screen placement info. If provided, positions
    *                the window on the specified screen.
    *
@@ -66,11 +73,11 @@ export class AudienceWindowOpener {
    * (e.g., click handler) to avoid being blocked by popup blockers.
    * Do not await async operations before calling window.open().
    */
-  open(options?: AudienceOpenOptions) {
+  open(options?: AudienceOpenOptions): boolean {
     // Reuse existing window if still open
     if (this.window && !this.window.closed) {
       this.window.focus()
-      return
+      return true
     }
 
     const url = this.buildAudienceUrl()
@@ -90,12 +97,18 @@ export class AudienceWindowOpener {
       if (!opened) {
         // Popup blocked by browser
         this.onPopupBlocked?.()
-        return
+        return false
       }
       this.window = opened
+      // Start polling for external closure now that a window is open
+      this.startPolling()
+      // Notify listeners that the window is now open
+      this.onStateChange?.(true)
+      return true
     } catch {
       // window.open() threw — treat as popup blocked
       this.onPopupBlocked?.()
+      return false
     }
   }
 
@@ -148,9 +161,79 @@ export class AudienceWindowOpener {
   }
 
   /**
+   * Return whether the managed window is currently open.
+   */
+  isOpen(): boolean {
+    return this.window !== null && !this.window.closed
+  }
+
+  /**
+   * Close only the managed Audience View window.
+   * No-op if no managed window is open.
+   * Clears the reference and notifies state-change listeners only if
+   * the window is actually closed after calling window.close().
+   */
+  closeManagedWindow(): void {
+    if (!this.window || this.window.closed) return
+
+    try {
+      this.window.close()
+    } catch {
+      // Ignore errors from close()
+    }
+
+    // Verify the window is actually closed before clearing the reference.
+    // Some browsers refuse to close windows not opened by script.
+    if (this.window.closed) {
+      this.stopPolling()
+      this.clearWindowReference(/* notify */ true)
+    }
+    // If the window is still open, retain the reference and keep polling.
+  }
+
+  /**
+   * Start polling for external window closure.
+   * Checks every 500 ms whether the managed window has been closed
+   * by the user (e.g., via browser window controls).
+   * Called internally when a window is successfully opened.
+   */
+  startPolling(): void {
+    this.stopPolling()
+    this.pollTimer = window.setInterval(() => {
+      if (this.window && this.window.closed) {
+        this.stopPolling()
+        this.clearWindowReference(/* notify */ true)
+      }
+    }, 500)
+  }
+
+  /**
+   * Stop the external-closure polling timer.
+   */
+  stopPolling(): void {
+    if (this.pollTimer !== null) {
+      clearInterval(this.pollTimer)
+      this.pollTimer = null
+    }
+  }
+
+  /**
+   * Clear the stored window reference.
+   * @param notify If true, fire onStateChange(false) when a window reference existed.
+   */
+  private clearWindowReference(notify: boolean = false): void {
+    const hadWindow = this.window !== null
+    this.window = null
+    if (notify && hadWindow && this.onStateChange) {
+      this.onStateChange(false)
+    }
+  }
+
+  /**
    * Clear the stored window reference.
    */
   dispose() {
-    this.window = null
+    this.stopPolling()
+    this.clearWindowReference(/* notify */ false)
   }
 }
