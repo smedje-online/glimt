@@ -78,11 +78,12 @@ test.describe('Open Audience View (v0.3D.2B)', () => {
     await newPage.close()
   })
 
-  test('repeated P presses reuse existing window', async ({ page, context }) => {
-    // First press — open dialog and confirm
+  test('P key toggle lifecycle: open, close, and reopen creates new window', async ({ page, context }) => {
+    // Press P → dialog appears
     await page.keyboard.press('P')
     await expect(page.locator('#start-presentation-dialog')).toBeVisible({ timeout: 5000 })
 
+    // Confirm → audience window opens
     const manualItem = page.locator('.spd-placement-item', { hasText: 'Manual placement' })
     await manualItem.click()
 
@@ -90,20 +91,42 @@ test.describe('Open Audience View (v0.3D.2B)', () => {
       page.waitForEvent('popup', { timeout: 10000 }),
       page.locator('#spd-btn-open').click(),
     ])
-    await firstPage.waitForLoadState()
+    await firstPage.waitForSelector('#presentation', { timeout: 10000 })
 
-    // Second press — should open dialog again, but confirming should reuse the window
+    // Navigate Presenter View to a non-initial slide (slide 2)
+    await page.keyboard.press('ArrowRight')
+
+    // Verify Audience View is synchronized to slide 2
+    const firstAudienceCounter = firstPage.locator('#status')
+    await expect(firstAudienceCounter).toContainText('2 /', { timeout: 5000 })
+
+    // Press P → audience window closes (toggle off)
+    await page.keyboard.press('P')
+    // Wait for the popup to close by observing the page close event
+    await expect(async () => {
+      expect(firstPage.isClosed()).toBe(true)
+    }).toPass({ timeout: 3000, intervals: [100] })
+
+    // Press P → dialog appears again (toggle on)
     await page.keyboard.press('P')
     await expect(page.locator('#start-presentation-dialog')).toBeVisible({ timeout: 5000 })
 
+    // Confirm → a NEW window is created (the previously closed window is not reused)
     await manualItem.click()
-    await page.locator('#spd-btn-open').click()
+    const [secondPage] = await Promise.all([
+      page.waitForEvent('popup', { timeout: 10000 }),
+      page.locator('#spd-btn-open').click(),
+    ])
+    await secondPage.waitForSelector('#presentation', { timeout: 10000 })
 
-    // Only one audience page should exist
-    const pages = context.pages()
-    expect(pages.length).toBe(2)
+    // Verify the new window is different from the first one
+    expect(secondPage.url()).toContain('role=audience')
 
-    await firstPage.close()
+    // Verify the reopened Audience View displays the same current slide (slide 2)
+    const secondAudienceCounter = secondPage.locator('#status')
+    await expect(secondAudienceCounter).toContainText('2 /', { timeout: 5000 })
+
+    await secondPage.close()
   })
 
   test('popup blocking shows a notification', async ({ page }) => {
@@ -145,12 +168,76 @@ test.describe('Open Audience View (v0.3D.2B)', () => {
     await page.locator('#pv-header-help').click()
     await page.waitForSelector('.ksh-overlay', { timeout: 5000 })
 
-    // Verify the Open Audience View shortcut is listed
-    const audienceShortcut = page.locator('.ksh-shortcut', { hasText: 'Open Audience View' })
+    // Verify the Toggle Audience View shortcut is listed (matches registry label)
+    const audienceShortcut = page.locator('.ksh-shortcut', { hasText: 'Toggle Audience View' })
     await expect(audienceShortcut).toBeVisible()
 
     // Close the dialog
     await page.keyboard.press('Escape')
+  })
+
+  test('visibility toggle in Presenter View syncs to Audience View', async ({ page, context }) => {
+    // Open Presenter View and managed Audience View
+    await page.keyboard.press('P')
+    await expect(page.locator('#start-presentation-dialog')).toBeVisible({ timeout: 5000 })
+
+    const manualItem = page.locator('.spd-placement-item', { hasText: 'Manual placement' })
+    await manualItem.click()
+
+    const [audiencePage] = await Promise.all([
+      page.waitForEvent('popup', { timeout: 10000 }),
+      page.locator('#spd-btn-open').click(),
+    ])
+    await audiencePage.waitForSelector('#presentation', { timeout: 10000 })
+
+    // Verify Audience View shows normal slide initially
+    const audienceSlides = audiencePage.locator('#slides')
+    const audienceSlideElements = audiencePage.locator('.glimt-slide')
+    await expect(audienceSlideElements.first()).toBeVisible({ timeout: 5000 })
+
+    // Click the visibility toggle button in Presenter View to hide the current slide
+    const visibilityBtn = page.locator('#pv-toolbar-visibility')
+    await expect(visibilityBtn).toBeVisible()
+    await visibilityBtn.click()
+
+    // Wait for the Audience View to show blackout — use retrying assertions
+    // All .glimt-slide elements should have the hidden attribute
+    const firstSlide = audiencePage.locator('.glimt-slide').first()
+    await expect(firstSlide).toHaveAttribute('hidden', { timeout: 5000 })
+
+    // The #slides background should be dark (blackout)
+    await expect(async () => {
+      const slidesBackground = await audienceSlides.evaluate(el => getComputedStyle(el).backgroundColor)
+      const rgbMatch = slidesBackground.match(/rgb\((\d+),\s*(\d+),\s*(\d+)\)/)
+      expect(rgbMatch).not.toBeNull()
+      if (rgbMatch) {
+        const [_, r, g, b] = rgbMatch.map(Number)
+        const brightness = (r + g + b) / 3
+        expect(brightness).toBeLessThan(50) // Dark background indicates blackout
+      }
+    }).toPass({ timeout: 5000, intervals: [200] })
+
+    // Click the visibility toggle button again to restore visibility
+    await visibilityBtn.click()
+
+    // Wait for the Audience View to return to normal rendering — use retrying assertions
+    // The active slide should be visible (hidden attribute removed) and have is-active class
+    await expect(audienceSlideElements.first()).toBeVisible({ timeout: 5000 })
+    await expect(audienceSlideElements.first()).toHaveClass(/is-active/, { timeout: 5000 })
+
+    // The #slides background should be light (white)
+    await expect(async () => {
+      const restoredBackground = await audienceSlides.evaluate(el => getComputedStyle(el).backgroundColor)
+      const rgbMatchRestored = restoredBackground.match(/rgb\((\d+),\s*(\d+),\s*(\d+)\)/)
+      expect(rgbMatchRestored).not.toBeNull()
+      if (rgbMatchRestored) {
+        const [_, r, g, b] = rgbMatchRestored.map(Number)
+        const brightness = (r + g + b) / 3
+        expect(brightness).toBeGreaterThan(200) // Light background indicates normal display
+      }
+    }).toPass({ timeout: 5000, intervals: [200] })
+
+    await audiencePage.close()
   })
 
   test('navigation in Presenter View syncs to Audience View', async ({ page, context }) => {
