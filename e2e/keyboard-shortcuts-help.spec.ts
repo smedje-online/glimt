@@ -136,4 +136,39 @@ test.describe('Keyboard Shortcuts Help', () => {
     const presenterView = page.locator('#presenter-view')
     await expect(presenterView).not.toBeVisible()
   })
+
+  test('shortcut descriptions align to the same column within a list', async ({ page }) => {
+    // Open the help dialog
+    await page.locator('#pv-header-help').click()
+    await page.waitForSelector('.ksh-overlay', { timeout: 5000 })
+
+    // For each shortcut list, verify all .ksh-label elements share the same left position
+    const lists = page.locator('.ksh-shortcut-list')
+    const listsCount = await lists.count()
+    expect(listsCount).toBeGreaterThan(0)
+
+    for (let i = 0; i < listsCount; i++) {
+      const list = lists.nth(i)
+      const labels = list.locator('.ksh-label')
+      const labelCount = await labels.count()
+
+      // Skip lists with fewer than 2 items — nothing to compare
+      if (labelCount < 2) continue
+
+      // Collect the left edge of each label's bounding box
+      const leftPositions = await labels.evaluateAll(
+        (elements) => elements.map(el => el.getBoundingClientRect().left)
+      )
+
+      // All left positions should be equal (within 1px tolerance for sub-pixel rendering)
+      const firstLeft = leftPositions[0]
+      for (let j = 1; j < leftPositions.length; j++) {
+        expect(leftPositions[j]).toBeCloseTo(firstLeft, 0)
+      }
+    }
+
+    // Close the dialog
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(200)
+  })
 })

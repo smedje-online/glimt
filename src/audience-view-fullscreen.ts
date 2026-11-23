@@ -37,6 +37,7 @@ export class AudienceViewFullscreen {
   private disposed = false
   private fullscreenChangeHandler: (() => void) | null = null
   private mouseMoveHandler: (() => void) | null = null
+  private mouseLeaveHandler: (() => void) | null = null
   private idleTimer: ReturnType<typeof setTimeout> | null = null
 
   constructor(presentationElement: HTMLElement) {
@@ -62,6 +63,12 @@ export class AudienceViewFullscreen {
       this.onMouseMove()
     }
     document.body.addEventListener('mousemove', this.mouseMoveHandler)
+
+    // Hide the toolbar promptly when the pointer leaves the presentation area
+    this.mouseLeaveHandler = () => {
+      this.onMouseLeave()
+    }
+    presentationElement.addEventListener('mouseleave', this.mouseLeaveHandler)
 
     // Initial state — toolbar hidden
     this.hideToolbar()
@@ -102,6 +109,18 @@ export class AudienceViewFullscreen {
     this.resetIdleTimer()
   }
 
+  private onMouseLeave(): void {
+    if (this.disposed) return
+    // Don't hide if the toolbar or a descendant has keyboard focus
+    if (this.toolbar.contains(document.activeElement)) return
+    // Clear the idle timer and hide promptly
+    if (this.idleTimer !== null) {
+      clearTimeout(this.idleTimer)
+      this.idleTimer = null
+    }
+    this.hideToolbar()
+  }
+
   private showToolbar(): void {
     if (this.disposed) return
     this.toolbar.classList.add('av-visible')
@@ -112,6 +131,8 @@ export class AudienceViewFullscreen {
 
   private hideToolbar(): void {
     if (this.disposed) return
+    // Don't hide if the toolbar or a descendant has keyboard focus
+    if (this.toolbar.contains(document.activeElement)) return
     this.toolbar.classList.remove('av-visible')
     this.toolbar.classList.add('av-hidden')
   }
@@ -209,6 +230,12 @@ export class AudienceViewFullscreen {
     if (this.mouseMoveHandler) {
       document.body.removeEventListener('mousemove', this.mouseMoveHandler)
       this.mouseMoveHandler = null
+    }
+
+    // Remove mouse leave listener
+    if (this.mouseLeaveHandler) {
+      this.presentationElement.removeEventListener('mouseleave', this.mouseLeaveHandler)
+      this.mouseLeaveHandler = null
     }
 
     // Remove toolbar from DOM

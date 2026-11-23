@@ -629,7 +629,7 @@ export class StartPresentationDialog {
       <div class="spd-dialog" role="dialog" aria-modal="true" aria-labelledby="spd-title">
         <div class="spd-header">
           <h2 id="spd-title" class="spd-title">Start Presentation</h2>
-          <button type="button" id="spd-btn-close" class="spd-close-btn" aria-label="Close" title="Close">&times;</button>
+          <button type="button" id="spd-btn-close" class="spd-close-btn" aria-label="Close Start Presentation" title="Close Start Presentation">&times;</button>
         </div>
 
         <div class="spd-content">
