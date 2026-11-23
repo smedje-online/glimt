@@ -1,7 +1,7 @@
 # Glimt – projektgrundlag og arbejdsinstruktioner
 
-**Revision:** 3. november 2026 – opdateret efter milepæl 0.1  
-**Status:** Fungerende, eksperimentel browserprototype (*pre-alpha*); ingen offentlig release  
+**Revision:** 23. november 2026 – opdateret efter milepæl 0.3  
+**Status:** Fungerende prototype med Presenter View og Audience View-synkronisering; ingen offentlig release
 **Projektnavn:** Glimt  
 **Foreløbig tagline:** *Present freely.*  
 **Projektform:** Personligt fritids- og læringsprojekt med mulighed for senere open source-udgivelse  
@@ -33,25 +33,35 @@ Faste designprincipper:
 - **Portabilitet og offlinefunktion:** Ingen nødvendig CDN-, cloud- eller kontotilknytning til kernefunktionerne; dette er et *mål for distributionen*, ikke endnu en verificeret egenskab ved exporterede præsentationer.
 - **Personligt projekt først:** Udviklingen skal være brugbar, lærerig og sjov. Et større open source-projekt er en mulighed, ikke et krav.
 
-## 3. Aktuel status: milepæl 0.1
+## 3. Aktuel status: milepæl 0.3
 
 ### Implementeret og afprøvet
 
-- Vite-baseret TypeScript-projekt med browserbaseret udviklingsvisning.
-- Indlæsning af en valgt Markdown-demofil som rå tekst gennem Vites `?raw`-import i `main.ts`.
-- `markdown-it` til syntaktisk fortolkning af Markdown og rendering gennem en separat adapter.
-- Glimts eget Document Layer (`parseDocument`) med strategierne `separator`, `heading` og `both`.
-- Egen `PresentationRuntime` med aktivt slide, næste/forrige, spring til indeks og abonnenter på stateændringer.
-- Egen `AudienceView`, som viser et enkelt slide og opdaterer sidetæller.
-- Tastaturnavigation og et enkelt responsivt 16:9-layout baseret på HTML/CSS.
-- Vitest-tests af dokumentparseren; seneste Junie-kørsel rapporterede **39 beståede tests** samt et vellykket `npm run build`.
-- Manuel afprøvning af slideinddelingen, herunder `both`, med demopræsentationer.
+Alt fra milepæl 0.1 og 0.2 gælder fortsat. Derudover:
 
-### Ikke implementeret
+- **Presenter View** med to-kolonne layout (2:1-forhold), aktuelle/næste slide-forhåndsvisning, ur, speaker notes-område, fremskridtslinje med slidetæller og en persistent toolbar.
+- **Audience View** med synkronisering via `BroadcastChannel` — ren slidevisning med slidetæller og understøttelse af fullscreen med auto-skjulende toolbar.
+- **Presenter Toolbar** med navigation (Forrige/Næste), synlighedstoggle (øje/øje-off), Slide Overview-knap og Open Audience View-knap.
+- **Slide Overview** — rullebart gitter med alle slides som 16:9-miniaturer, med per-slide synlighedstoggle, overflow-indikatorer og tastaturnavigation.
+- **Presentation Mode** — lokal fullscreen-præsentation i Presenter-vinduet via `F`-tasten, uafhængig af Audience View.
+- **Start Presentation dialog** — skærmligevælg via Window Management API (Chromium) eller manuel placering som fallback. Åbnes via `P`-tasten eller toolbar-knap.
+- **Keyboard Shortcuts Help** — modal dialog med alle tastaturgenveje grupperet efter kategori og kontekst.
+- **Slide visibility og blackout** — individuelle slides kan skjules fra Presenter View; skjulte slides udløser sort skærm i Audience View. Navigation springer over skjulte slides.
+- **Overflow detection** — automatisk detektion af slideindhold, der overstiger 16:9-grænserne, med tre-tilstands resultatmodel (ingen overflow, overflow detekteret, ufuldstændig måling).
+- **Audience Window Opener** — åbner og genbruger et browservindue til Audience View med popup-blockeringshåndtering.
+- **Skærmopdagelse** — bruger `window.getScreenDetails()` hvor understøttet, med manuel placering som fallback.
+- **Ressourceopryddning** — alle komponenter understøtter `dispose()` med idempotent opryddning af abonnementer, lyttere og DOM-elementer.
+- **Tests** — **735 Vitest-enhedstests** (23 testfiler) og **57 Playwright E2E-tests** (5 testfiler).
 
-Presenter View, synkronisering mellem vinduer, speaker notes, toolbar, slideoversigt, ekstern præsentationskonfiguration, filvælger, CLI, serverbaseret `present`-workflow, portabel HTML-eksport og formelle tema-/layoutsystemer.
+### Kendte begrænsninger
 
-Milepæl **0.1 betragtes som funktionelt opnået for prototypen**, ikke som en produktionsklar eller offentligt frigivet version.
+- **Præsentationsindlæsning** — Præsentationen vælges via et hardcoded Markdown-import i `main.ts`. Generel filindlæsning er ikke implementeret.
+- **Speaker notes** — Presenter View indeholder placeholder-noter i stedet for reel Markdown-noteudtrækning.
+- **Sessionhåndtering** — Session-ID (`dev-session`) er hardcoded. Egentlig session-isolering er udskudt.
+- **Audience vinduehåndtering** — Én lokalt styret Audience View understøttes. Flere styrede Audience Views er udskudt. Skærmduplikering er den praktiske løsning til at vise samme præsentation på flere skærme.
+- **Browseradfærd** — Chromium er den primært testede browser. Firefox understøtter manuel placering. Brave kan give ufuldstændig skærminformation. Vivaldi har en kendt Fullscreen API focus-loss-begrænsning. Nye Audience-vinduer kan modtage fokus, hvilket kræver manuel fokus-skift tilbage til Presenter View.
+
+Milepæl **0.3 betragtes som funktionelt opnået for prototypen**, ikke som en produktionsklar eller offentligt frigivet version.
 
 ## 4. Dokumentmodel og slideinddeling
 
@@ -105,18 +115,39 @@ flowchart TD
     F --> H[AudienceView: audience-view.ts]
     G -->|state changes| H
     H --> I[Browser DOM: active slide + counter]
-    J[Keyboard input] --> G
+    G -->|PresenterSync| J[Sync Layer: sync.ts]
+    J --> K[BroadcastChannel Transport: transport.ts]
+    K --> L[BroadcastChannel]
+    L --> K2[BroadcastChannel Transport: transport.ts]
+    K2 --> J2[AudienceSync: sync.ts]
+    J2 --> G2[PresentationRuntime (audience)]
+    B --> M[PresentationModeCoordinator]
+    M --> N[PresenterView]
+    N --> O[PresenterToolbar]
+    N --> P[SlideOverview]
+    N --> Q[KeyboardShortcutsHelp]
+    M --> R[AudienceWindowOpener]
+    M --> S[StartPresentationDialog]
+    M --> T[OverflowChecker]
+    J3[Keyboard input] --> M
 ```
 
 Ansvarsfordelingen:
 
 - **Document Layer:** Fortolker syntaktiske slidegrænser via `markdown-it`-tokens og returnerer et renderer-uafhængigt dokumentobjekt.
 - **Renderer (`MarkdownItRenderer`):** Konverterer hvert slides Markdown til HTML gennem et `SlideRenderer`-interface. Rå HTML er deaktiveret i den aktuelle konfiguration.
-- **Presentation Runtime:** Styrer slide state og navigation; kender hverken Markdown eller DOM.
-- **Audience View:** Opdaterer DOM-elementernes synlighed og sidetæller på baggrund af runtime-events.
-- **`main.ts`:** Indlæser demo, vælger parse-options, samler komponenterne og registrerer keyboard-navigation.
+- **Presentation Runtime:** Styrer slide state og navigation; kender hverken Markdown eller DOM. Understøtter synlighedshåndtering og blackout.
+- **Audience View:** Opdaterer DOM-elementernes synlighed og sidetæller på baggrund af runtime-events. Understøtter responsiv scaling og blackout.
+- **PresentationModeCoordinator:** Styrer skift mellem Presenter View og lokal Presentation Mode, håndterer tastaturgenveje, fullscreen-livscyklus og Audience Window Opener.
+- **Presenter View:** To-kolonne layout med slide-forhåndsvisning, ur, speaker notes, fremskridtslinje og toolbar.
+- **Presenter Toolbar:** Navigation, synlighedstoggle, Slide Overview og Open Audience View.
+- **Slide Overview:** Gitter med alle slides som miniaturer med per-slide synlighed og tastaturnavigation.
+- **Keyboard Shortcuts Help:** Modal dialog med alle tastaturgenveje.
+- **Sync Layer (`PresenterSync`/`AudienceSync`):** Rolle-baseret synkronisering mellem Presenter og Audience via BroadcastChannel.
+- **Overflow Detection:** Automatisk detektion af slideindhold, der overstiger 16:9-grænserne.
+- **`main.ts`:** Indlæser Markdown, konfigurerer parse-options, samler komponenterne og initialiserer den korrekte rolle baseret på query parameter.
 
-Prototypen anvender foreløbigt ét Audience View. Synkronisering og Presenter View kræver yderligere design, men må ikke bryde runtime-lagets uafhængighed af server og Markdown.
+Runtime-lagets uafhængighed af Markdown, DOM og server bevares. Presenter View og Audience View er fuldt implementerede og synkroniserede.
 
 ## 6. Teknologistak og udviklingsmiljø
 
@@ -127,13 +158,13 @@ Prototypen anvender foreløbigt ét Audience View. Synkronisering og Presenter V
 | Markdown-fortolkning | `markdown-it` |
 | HTML-rendering | `MarkdownItRenderer` gennem `SlideRenderer` |
 | UI | Vanilla TypeScript, HTML og CSS; intet UI-framework |
-| Test | Vitest |
+| Test | Vitest (enhedstests) + Playwright (E2E-tests) |
 | Pakkehåndtering | npm |
 | IDE | WebStorm |
 | Versionsstyring og hosting | Git og Codeberg |
 | Node.js | Node 26 anvendes i det nuværende udviklingsmiljø via nvm |
 
-Den aktuelle demo ligger under `src/demos/` og vælges i `src/main.ts` via en rå Markdown-import. Strategien er i den senest dokumenterede demo eksplicit sat til `both` og `headingLevel: 2`; **parserens standard** er fortsat `separator`.
+Den aktuelle demo ligger under `src/demos/` og vælges i `src/main.ts` via en rå Markdown-import. Den aktuelle demo er `09-slides-HTTP-API-glimt.md` med `separator`-strategi. **Parserens standard** er `separator`.
 
 Lokal udvikling:
 
@@ -172,27 +203,44 @@ Milepæle er arbejdsretning, ikke løfter om releases.
 
 | Milepæl | Fokus | Status / succeskriterium |
 |---|---|---|
-| **0.1** | Egen Markdown-fortolkning, rendering og runtime | **Funktionelt opnået i prototype:** Markdown → slides → HTML → navigation; tests og begyndende dokumentation |
-| **0.2** | Presenter View og synkronisering | **Næste fokus:** to visninger af samme aktive slide; grundlag for speaker notes |
-| **0.3** | Presenter-toolbar og slideoversigt | Kontrol fra Presenter View; enkel, udvidelig struktur |
+| **0.1** | Egen Markdown-fortolkning, rendering og runtime | **Funktionelt opnået:** Markdown → slides → HTML → navigation; tests og dokumentation |
+| **0.2** | Presenter View og synkronisering | **Funktionelt opnået:** Presenter View, Audience View, BroadcastChannel-synkronisering, slide visibility, blackout, overflow detection |
+| **0.3** | Presenter-toolbar, slideoversigt og fuld præsentationskontrol | **Funktionelt opnået:** Toolbar, Slide Overview, Keyboard Shortcuts Help, Presentation Mode, Start Presentation dialog med skærmligevælg, Audience fullscreen |
 | **0.4** | Transitions og fragments | Eksperimenter med gradvis fremvisning |
 | **0.5** | Temaer og avancerede layouts | CSS-baserede temaer og layoutmuligheder |
 | **0.6** | CLI, lokal server og offline HTML | `present` og `build` med portabel afvikling |
 
-Mulige fremtidige idéer: visning af aktuelt/næste slide, speaker notes, timer, ikke-lineær navigation, interaktive slides, animationer og valgfri Marp-import. Ingen af disse er et krav til 0.1.
+Mulige fremtidige idéer: reel speaker note-udtrækning fra Markdown, timer, ikke-lineær navigation, interaktive slides, animationer og valgfri Marp-import. Ingen af disse er et krav til 0.3.
+
+**Vigtigt princip:** Glimt kan bruge sit eget JavaScript til animationer uden automatisk at tillade vilkårligt JavaScript indlejret i præsentationsindholdet.
 
 ## 9. Åbne spørgsmål og teknisk gæld
 
-1. **Presenter-synkronisering:** Hvordan opdeles state mellem vinduer, og hvilken browsermekanisme giver stabil synkronisering ved localhost og evt. `file://`?
-2. **Speaker notes:** Hvordan repræsenteres noter uden at gøre standard Markdown afhængig af Glimt-specifikke directives?
-3. **Konfiguration:** Hvor og hvordan gemmes slideinddeling, tema og fremtidige præsentationsindstillinger eksternt? TypeScript-options findes; filformatet er uafklaret.
-4. **`both`:** Er den kombinerede strategi faktisk nyttig, eller gør den authoring mere uforudsigelig?
-5. **Markdown-kontekst:** Hvordan håndteres reference-definitioner og andre dokumentomfattende konstruktioner på tværs af slides?
-6. **Parser/renderer-konsistens:** Hvordan undgår vi, at de to `markdown-it`-instanser får forskellige plugins/regler?
-7. **Layout:** Aktuelt enkelt 16:9-layout; automatisk tilpasning af overfyldte slides, responsive formater og tilgængelighed kræver særskilt afprøvning.
-8. **Offline assets og distribution:** Hvornår vælges enkeltstående HTML frem for lokale asset-mapper, og hvordan pakkes indholdet sikkert?
-9. **Sikkerhed:** Hvordan skal rå HTML og senere interaktivt brugerindhold håndteres?
-10. **Open source:** Licens, publicering, pakkeidentitet og bidragsmodel er endnu ikke endeligt fastlagt.
+### Løste spørgsmål
+
+1. **~~Presenter-synkronisering~~** — **Løst (v0.2):** `BroadcastChannel` giver stabil synkronisering på localhost. Presenter ejer state; Audience er read-only. Session-isolering via `sessionId`.
+2. **~~Presenter View~~** — **Løst (v0.2–0.3):** Fuldt implementeret med toolbar, Slide Overview, Keyboard Shortcuts Help, og Presentation Mode.
+3. **~~Slide Overview~~** — **Løst (v0.3B):** Implementeret med per-slide synlighed og tastaturnavigation.
+4. **~~Overflow detection~~** — **Løst (v0.2.6–0.2.9):** Tre-tilstands model med incomplete-result understøttelse.
+
+### Åbne spørgsmål
+
+1. **Speaker notes:** Hvordan repræsenteres noter uden at gøre standard Markdown afhængig af Glimt-specifikke directives?
+2. **Konfiguration:** Hvor og hvordan gemmes slideinddeling, tema og fremtidige præsentationsindstillinger eksternt? TypeScript-options findes; filformatet er uafklaret.
+3. **`both`:** Er den kombinerede strategi faktisk nyttig, eller gør den authoring mere uforudsigelig?
+4. **Markdown-kontekst:** Hvordan håndteres reference-definitioner og andre dokumentomfattende konstruktioner på tværs af slides?
+5. **Parser/renderer-konsistens:** Hvordan undgår vi, at de to `markdown-it`-instanser får forskellige plugins/regler?
+6. **Layout:** Aktuelt enkelt 16:9-layout; automatisk tilpasning af overfyldte slides, responsive formater og tilgængelighed kræver særskilt afprøvning.
+7. **Offline assets og distribution:** Hvornår vælges enkeltstående HTML frem for lokale asset-mapper, og hvordan pakkes indholdet sikkert?
+8. **Sikkerhed:** Hvordan skal rå HTML og senere interaktivt brugerindhold håndteres?
+9. **Open source:** Licens, publicering, pakkeidentitet og bidragsmodel er endnu ikke endeligt fastlagt.
+10. **Dynamisk session-ID:** Erstatning af hardcoded `DEV_SESSION_ID` med UUID til produktionsklarhed.
+11. **Filindlæsning:** Den primære workflow er CLI-first (`glimt present slides.md`). En grafisk filvælger er en mulig fremtidig mulighed, ikke et forpligtet krav.
+
+### Teknisk gæld
+
+- **Slide Overview styling:** `SlideOverview` vedligeholder egne slide-styling-regler (`.so-thumbnail-content`), der duplikerer dele af de delte slide-stile (`.glimt-slide` og `.pv-slide-content`). Fremtidig temaarbejde bør konsolidere disse til én kilde for sandhed.
+- **`window.opener` nullificering:** Udskudt indtil kompatibilitetsanalyse af managed-window livscyklus.
 
 ## 10. Dokumentation og Git-workflow
 
@@ -226,10 +274,10 @@ Ved en væsentlig ændring opdateres relevant dokumentation i samme Git-arbejdsg
 
 ## 12. Næste handling
 
-1. Færdiggør review af README og dette opdaterede projektgrundlag; læg dokumenterne i repositoryet og commit dem.
-2. Afgræns minimumskrav til **Glimt 0.2 Presenter View**: to vinduer, ens aktivt slide og en gennemskuelig ejermodel for state.
-3. Afprøv en minimal, browserbaseret synkroniseringsmekanisme på localhost, uden at knytte præsentationens navigation til serveren.
-4. Tilføj først derefter speaker notes, richer presenter controls og fremtidig offline-fallback.
+1. **v0.3 merge** — Når dokumentation og metadata er godkendt, kan feature-branchen merges til `main`.
+2. **v0.4 — Transitions og fragments** — Eksperimenter med gradvis fremvisning af slideindhold.
+3. **v0.5 — Temaer og avancerede layouts** — CSS-baserede temaer og konsolidering af slide-styling til én kilde for sandhed.
+4. **v0.6 — CLI, lokal server og offline HTML** — Implementer `glimt present` og `glimt build` med portabel afvikling.
 
 ---
 

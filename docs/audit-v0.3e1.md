@@ -11,9 +11,9 @@ No blockers found. The architecture is sound, core workflows are well-tested, an
 
 | Suite | Command | Result |
 |-------|---------|--------|
-| Vitest (unit tests) | `npm run test` | **728 passed**, 0 failed (22 test files) |
-| Playwright (E2E) | `npx playwright test` | **56 passed**, 0 failed (56 tests, 5 files) |
-| Production build | `npm run build` | Success — 189.98 kB JS + 17.65 kB CSS |
+| Vitest (unit tests) | `npm run test` | **735 passed**, 0 failed (23 test files) |
+| Playwright (E2E) | `npx playwright test` | **57 passed**, 0 failed (57 tests, 5 files) |
+| Production build | `npm run build` | Success — 189.58 kB JS + 17.88 kB CSS |
 | TypeScript type check | `npx tsc --noEmit` | Success — no type errors |
 | Dependency audit | `npm audit` | 0 vulnerabilities |
 
@@ -34,7 +34,7 @@ All six critical workflows are adequately covered:
 - `markdown-it` configured with `html: false` — raw HTML is escaped, not injected.
 - Default `validateLink()` rejects `javascript:`, `vbscript:`, `file:`, and most `data:` URLs.
 - `linkify: true` uses `linkify-it` which also filters dangerous schemes.
-- **15 regression tests** in `src/renderer-security.test.ts` verify these defaults by inspecting rendered DOM elements and attributes, including case variations.
+- **14 regression tests** in `src/renderer-security.test.ts` verify these defaults by inspecting rendered DOM elements and attributes, including case variations.
 
 ### Cross-Window Communication
 - `isSyncMessage()` validates message structure, session ID, and type discriminants.
@@ -58,7 +58,7 @@ All six critical workflows are adequately covered:
 3. **E2E mode transition test** — Verify F-key with managed Audience View open.
 4. **E2E Slide Overview with hidden slides** — Verify disabled thumbnails and keyboard navigation.
 5. **Unit test for overlay disposal** — Verify Overview closes on mode transition.
-6. **`package.json` version** — Currently `0.2.0`, does not reflect v0.3 work.
+6. **`package.json` version** — Updated to `0.3.0` to reflect v0.3 milestone.
 
 ## Test Quality Improvements
 
