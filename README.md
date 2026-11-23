@@ -2,16 +2,20 @@
 
 Glimt is an experimental, independent presentation engine built with open web technologies. It starts with ordinary Markdown: content stays readable, editable, reusable, and version-controlled independently of the software that presents it. Glimt explores how that content can become a browser-based presentation while keeping the author in control.
 
-## The v0.1 prototype
+## What Glimt does
 
-The current prototype can:
+Glimt v0.3 provides a **Presenter View** and synchronized **Audience View** for two-screen presentations:
 
-- Split a Markdown document into slides using thematic-break separators, configured headings, or both.
-- Render slide Markdown to HTML with `markdown-it`.
-- Display one audience-facing slide at a time with a current/total slide count.
-- Navigate slides with the keyboard.
+- **Presenter View** — Two-column layout with current and next slide previews, clock, speaker notes area, progress bar, and a persistent toolbar with navigation and visibility controls.
+- **Audience View** — Clean, full-window slide display synchronized with the Presenter via `BroadcastChannel`. Supports fullscreen with an auto-hiding toolbar.
+- **Slide Overview** — Grid of all slides as thumbnails, with per-slide visibility toggles and keyboard navigation.
+- **Presentation Mode** — Toggle fullscreen presentation in the Presenter window (`F` key), independent of the managed Audience View.
+- **Display selection** — Choose a target display for the Audience View via the Start Presentation dialog (`P` key), with automatic screen discovery (Chromium) or manual placement fallback.
+- **Keyboard Shortcuts Help** — Modal dialog (`?` button) showing all available shortcuts grouped by context.
+- **Slide visibility and blackout** — Hide individual slides from the Presenter View; hidden slides trigger a black screen in the Audience View. Navigation skips hidden slides.
+- **Overflow detection** — Automatically detects when slide content exceeds the 16:9 slide boundaries and reports warnings.
 
-The app loads one example Markdown file selected in `src/main.ts`; it does not yet include a presentation picker or Presenter View. Slide separation is configured in TypeScript: `separator` is the default strategy, and `heading` and `both` use H2 by default. The prototype explicitly selects `both` with H2; `both` is experimental.
+The presentation is loaded from a hardcoded Markdown import in `src/main.ts`. General file loading and CLI are not yet implemented.
 
 ## Quick Start
 
@@ -22,19 +26,48 @@ npm install
 npm run dev
 ```
 
-Open the local URL printed by Vite. Edit the selected example in `src/demos/` to change the presentation. Run `npm test` for the test suite or `npm run build` to type-check and build the app.
+Open the local URL printed by Vite. The default page opens Presenter View. Append `?role=audience` to open an Audience View.
+
+To change the presentation, edit the Markdown file referenced in `src/main.ts` (currently `src/demos/09-slides-HTTP-API-glimt.md`). Run `npm test` for the test suite or `npm run build` to type-check and build the app.
 
 ## Technology
 
-The current prototype uses TypeScript, Vite, `markdown-it` for Markdown parsing and rendering, and Vitest for tests.
+Glimt uses TypeScript, Vite, `markdown-it` for Markdown parsing and rendering, Vitest for unit tests, and Playwright for end-to-end tests.
 
 ## Roadmap
 
-Glimt is developed through small experiments. Planned—not implemented—work includes a Presenter View with synchronization, a CLI workflow and portable HTML output, and further exploration of themes and transitions. These are directions, not release commitments.
+Glimt is developed through small, testable milestones. Planned work includes:
+
+- **v0.4** — Transitions, fragments, and animation behavior
+- **v0.5** — Themes and advanced layouts
+- **v0.6** — CLI, local server, and offline HTML distribution
+
+These are directions, not release commitments.
 
 ## Project status
 
-Glimt is an experimental 0.1 learning project under active development, not a production-ready presentation platform. Its implementation and workflow may change as the project develops.
+Glimt v0.3 is a functional experimental prototype with Presenter View, Audience View synchronization, and slide management. It is not a production-ready or publicly released presentation platform.
+
+## Browser Compatibility
+
+Glimt's multi-screen and fullscreen features depend on browser-specific APIs. The following reflects manual testing on Linux Mint; results may vary by browser version and operating system.
+
+| Browser | Screen selection | Fullscreen API |
+|---|---|---|
+| **Chromium** | ✓ Automatic placement via Window Management API | ✓ Works reliably |
+| **Vivaldi** | ✓ Automatic placement via Window Management API | ⚠ Exits fullscreen when the window loses focus (e.g., Alt+Tab to Presenter View). Use F11 for persistent fullscreen. |
+| **Brave** | ⚠ May report incomplete screen geometry (e.g., zero dimensions). Manual placement is the fallback. | ✓ Works reliably |
+| **Firefox** | ✗ Window Management API not supported. Manual placement only. | ✓ Works reliably |
+
+### Recommendations
+
+- **Chromium** is the recommended browser for development and multi-display presentations.
+- In **Firefox**, use the Manual placement option in the Start Presentation dialog to position the Audience View window on your second display.
+- In **Brave**, if automatic placement options appear incomplete, use Manual placement.
+- In **Vivaldi**, if fullscreen exits when you switch focus back to Presenter View, press F11 in the Audience View window instead of using Glimt's fullscreen button.
+- Newly opened Audience View windows may receive focus, requiring the presenter to switch focus back to the Presenter View manually.
+
+These observations are based on current browser behavior and may change as browser support evolves. Glimt does not guarantee universal support across all browsers or configurations.
 
 ## Documentation
 

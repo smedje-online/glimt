@@ -11,6 +11,11 @@ import type { Slide } from './document'
 import type { SlideRenderer } from './renderer'
 import type { OverflowResultStore } from './overflow'
 import { SLIDE_WIDTH, SLIDE_HEIGHT } from './overflow'
+import { PresenterToolbar } from './presenter-toolbar'
+import { SlideOverview } from './slide-overview'
+import { KeyboardShortcutsHelp } from './keyboard-shortcuts-help'
+import { StartPresentationDialog } from './start-presentation-dialog'
+import type { PlacementSelection } from './start-presentation-dialog'
 
 // ---------------------------------------------------------------------------
 // Pure calculation functions (testable without DOM)
@@ -71,28 +76,49 @@ export class PresenterView {
     private readonly progressFill: HTMLElement
     private readonly progressText: HTMLElement
     private readonly overflowSummary: HTMLElement
+    private readonly toolbar: PresenterToolbar
     private readonly slides: Slide[]
     private readonly renderer: SlideRenderer
     private readonly runtime: PresentationRuntime
     private readonly overflowResultStore: OverflowResultStore | null
     private readonly clearClock: () => void
     private readonly unsubscribeRuntime: () => void
+    private readonly unsubscribeVisibility: () => void
     private unsubscribeOverflow: (() => void) | undefined
     private resizeObserver: ResizeObserver | null = null
     private pendingScaleFrame: number | null = null
     private disposed = false
+
+    // Slide Overview — lazily created, disposed on close
+    private overview: SlideOverview | null = null
+
+    // Keyboard Shortcuts Help — lazily created, disposed on close
+    private helpDialog: KeyboardShortcutsHelp | null = null
+
+    // Start Presentation Dialog — lazily created, disposed on close
+    private startPresentationDialog: StartPresentationDialog | null = null
+
+    // Audience View — callbacks provided by PresentationModeCoordinator
+    private readonly onOpenAudience: (selection?: PlacementSelection) => void
+    private readonly onCloseAudience: () => void
+    private popupToastTimeout: number | null = null
+    private audienceViewOpen = false
 
     constructor(
         container: HTMLElement,
         runtime: PresentationRuntime,
         slides: Slide[],
         renderer: SlideRenderer,
-        overflowResultStore?: OverflowResultStore | null
+        overflowResultStore: OverflowResultStore | null,
+        onOpenAudience: (selection?: PlacementSelection) => void,
+        onCloseAudience: () => void
     ) {
         this.runtime = runtime
         this.slides = slides
         this.renderer = renderer
         this.overflowResultStore = overflowResultStore ?? null
+        this.onOpenAudience = onOpenAudience
+        this.onCloseAudience = onCloseAudience
 
         this.root = this.buildLayout()
         container.appendChild(this.root)
@@ -104,6 +130,48 @@ export class PresenterView {
         this.progressText = this.root.querySelector<HTMLElement>('.pv-progress-text')!
         this.overflowSummary = this.root.querySelector<HTMLElement>('.pv-overflow-summary')!
 
+        // Create the toolbar — it appends itself to the right column
+        const rightColumn = this.root.querySelector<HTMLElement>('.pv-column-right')!
+        this.toolbar = new PresenterToolbar(rightColumn, runtime)
+
+        // Wire up the Help button in the header
+        const headerHelpBtn = this.root.querySelector<HTMLButtonElement>('#pv-header-help')!
+        if (headerHelpBtn) {
+            headerHelpBtn.addEventListener('click', () => {
+                this.toggleHelp()
+            })
+        }
+
+        // Wire up the Overview button in the toolbar
+        const toolbarOverviewBtn = this.root.querySelector<HTMLButtonElement>('#pv-toolbar-overview')!
+        if (toolbarOverviewBtn) {
+            toolbarOverviewBtn.disabled = false
+            toolbarOverviewBtn.classList.remove('pv-toolbar-btn-disabled')
+            toolbarOverviewBtn.setAttribute('aria-label', 'Slide overview')
+            toolbarOverviewBtn.removeAttribute('title')
+            toolbarOverviewBtn.title = 'Slide overview'
+            toolbarOverviewBtn.addEventListener('click', () => {
+                this.toggleOverview()
+            })
+        }
+
+        // Wire up the Open/Close Audience View button in the toolbar
+        const toolbarAudienceBtn = this.root.querySelector<HTMLButtonElement>('#pv-toolbar-open-audience')!
+        if (toolbarAudienceBtn) {
+            toolbarAudienceBtn.disabled = false
+            toolbarAudienceBtn.classList.remove('pv-toolbar-btn-disabled')
+            toolbarAudienceBtn.addEventListener('click', () => {
+                if (this.audienceViewOpen) {
+                    // Close the managed Audience View
+                    this.onCloseAudience()
+                } else {
+                    // Open the Start Presentation dialog
+                    this.openStartPresentationDialog()
+                }
+            })
+        }
+
+
         // Start clock
         const clockEl = this.root.querySelector<HTMLElement>('#presenter-clock')!
         this.clearClock = startClock(clockEl)
@@ -111,6 +179,11 @@ export class PresenterView {
         // Subscribe to runtime changes
         this.unsubscribeRuntime = runtime.subscribe(() => {
             this.updateFromRuntime()
+        })
+
+        // Subscribe to visibility changes (hide/show slides)
+        this.unsubscribeVisibility = runtime.subscribeVisibility(() => {
+            this.updateFromVisibility()
         })
 
         // Subscribe to overflow result updates
@@ -152,6 +225,21 @@ export class PresenterView {
         // Update overflow warnings
         this.updateOverflowWarnings()
         this.updateOverflowSummary()
+    }
+
+    // -----------------------------------------------------------------------
+    // Visibility updates
+    // -----------------------------------------------------------------------
+
+    private updateFromVisibility(): void {
+        if (this.disposed) return
+
+        const activeIndex = this.runtime.activeIndex
+
+        // Update hidden indicator on current preview
+        this.updateHiddenIndicator(this.currentPreview, activeIndex)
+        // Update next slide preview — it may need to skip hidden slides
+        this.renderNextSlidePreview(this.nextPreview, activeIndex)
     }
 
     // -----------------------------------------------------------------------
@@ -310,13 +398,43 @@ export class PresenterView {
         wrapper.innerHTML = `<div class="pv-slide-content">${html}</div>`
         container.appendChild(wrapper)
 
+        // Update hidden indicator for this slide
+        this.updateHiddenIndicator(container, index)
+
         // Scale to fit the preview panel — schedule a coalesced rAF
         // that will scale both previews together.
         this.scheduleScalePreviews()
     }
 
+    /**
+     * Update the hidden indicator overlay on a preview container.
+     * Shows an overlay when the slide is hidden, removes it when visible.
+     */
+    private updateHiddenIndicator(container: HTMLElement, index: number): void {
+        // Remove existing indicator
+        const existing = container.querySelector('.pv-hidden-indicator')
+        if (existing) {
+            existing.remove()
+        }
+
+        if (!this.runtime.isSlideHidden(index)) {
+            return
+        }
+
+        // Add hidden indicator overlay
+        const indicator = document.createElement('div')
+        indicator.className = 'pv-hidden-indicator'
+        indicator.setAttribute('aria-label', 'Slide is hidden')
+        indicator.innerHTML = `
+            <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+            <span>Hidden</span>
+        `
+        container.appendChild(indicator)
+    }
+
     private renderNextSlidePreview(container: HTMLElement, activeIndex: number): void {
-        const nextIndex = nextSlideIndex(activeIndex, this.slides.length)
+        // Find the next visible slide, skipping hidden ones
+        const nextIndex = this.findNextVisibleSlide(activeIndex)
 
         if (nextIndex === -1) {
             // End of presentation placeholder
@@ -329,6 +447,21 @@ export class PresenterView {
         }
 
         this.renderSlidePreview(container, nextIndex)
+    }
+
+    /**
+     * Find the next visible slide after the given index, skipping hidden slides.
+     * Returns -1 if no visible slide exists forward.
+     */
+    private findNextVisibleSlide(activeIndex: number): number {
+        let next = activeIndex + 1
+        while (next < this.slides.length) {
+            if (!this.runtime.isSlideHidden(next)) {
+                return next
+            }
+            next++
+        }
+        return -1
     }
 
     private updateProgress(activeIndex: number, totalSlides: number): void {
@@ -423,6 +556,225 @@ export class PresenterView {
     }
 
     // -----------------------------------------------------------------------
+    // Slide Overview
+    // -----------------------------------------------------------------------
+
+    /**
+     * Toggle the Slide Overview overlay. Opens it if closed, closes it if open.
+     */
+    toggleOverview(): void {
+        if (this.disposed) return
+        if (this.overview) {
+            this.closeOverview()
+        } else {
+            this.openOverview()
+        }
+    }
+
+    /**
+     * Open the Slide Overview overlay.
+     */
+    openOverview(): void {
+        if (this.disposed || this.overview) return
+        // Close help dialog if open — only one overlay at a time
+        if (this.helpDialog) {
+            this.closeHelp()
+        }
+
+        this.overview = new SlideOverview(
+            this.root,
+            this.runtime,
+            this.slides,
+            this.renderer,
+            () => {
+                // onClose callback
+                this.overview = null
+            },
+            (index: number) => {
+                // onNavigate callback — navigate via runtime
+                this.runtime.goTo(index)
+            },
+            this.overflowResultStore
+        )
+    }
+
+    /**
+     * Close the Slide Overview overlay if open.
+     */
+    closeOverview(): void {
+        if (this.overview) {
+            this.overview.dispose()
+            this.overview = null
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Keyboard Shortcuts Help
+    // -----------------------------------------------------------------------
+
+    /**
+     * Toggle the Keyboard Shortcuts Help dialog. Opens it if closed, closes it if open.
+     */
+    toggleHelp(): void {
+        if (this.disposed) return
+        if (this.helpDialog) {
+            this.closeHelp()
+        } else {
+            this.openHelp()
+        }
+    }
+
+    /**
+     * Open the Keyboard Shortcuts Help dialog.
+     */
+    openHelp(): void {
+        if (this.disposed || this.helpDialog) return
+        // Close overview if open — only one overlay at a time
+        if (this.overview) {
+            this.closeOverview()
+        }
+        this.helpDialog = new KeyboardShortcutsHelp(this.root, () => {
+            this.helpDialog = null
+        })
+    }
+
+    /**
+     * Close the Keyboard Shortcuts Help dialog if open.
+     */
+    closeHelp(): void {
+        if (this.helpDialog) {
+            this.helpDialog.dispose()
+            this.helpDialog = null
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Audience View / Start Presentation
+    // -----------------------------------------------------------------------
+
+    /**
+     * Open the Start Presentation dialog.
+     * If the dialog is already open, do nothing.
+     * If another overlay (Slide Overview or Help) is open, do nothing —
+     * only one modal may be active at a time.
+     */
+    openStartPresentationDialog(): void {
+        if (this.disposed) return
+
+        // If dialog is already open, do nothing
+        if (this.startPresentationDialog) return
+
+        // If another overlay is open, do not replace it
+        if (this.overview || this.helpDialog) {
+            return
+        }
+
+        this.startPresentationDialog = new StartPresentationDialog(
+            this.root,
+            (selection: PlacementSelection) => {
+                // onConfirm — dialog is disposed by StartPresentationDialog
+                this.startPresentationDialog = null
+                // Do not optimistically set audienceViewOpen here.
+                // The coordinator will call onAudienceWindowStateChange(true) only
+                // if the window actually opened successfully.
+                this.onOpenAudience(selection)
+            },
+            () => {
+                // onCancel — dialog is disposed by StartPresentationDialog
+                this.startPresentationDialog = null
+            }
+        )
+    }
+
+    /**
+     * Called by PresentationModeCoordinator when the audience window's
+     * open/closed state changes (e.g., via polling or explicit close).
+     */
+    onAudienceWindowStateChange(isOpen: boolean): void {
+        if (this.disposed) return
+        this.audienceViewOpen = isOpen
+        this.updateAudienceButton()
+    }
+
+    /**
+     * Update the Audience View toolbar button to reflect the current state.
+     */
+    private updateAudienceButton(): void {
+        if (this.disposed) return
+
+        const btn = this.root.querySelector<HTMLButtonElement>('#pv-toolbar-open-audience')!
+        if (!btn) return
+
+        if (this.audienceViewOpen) {
+            // Window is open — show Close icon (monitor-x) and label
+            btn.setAttribute('aria-label', 'Close Audience View')
+            btn.title = 'Close Audience View'
+            btn.innerHTML = `
+                <svg class="pv-toolbar-icon" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m14.5 12.5l-5-5m0 5l5-5"/><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M12 17v4m-4 0h8"/></svg>
+            `
+        } else {
+            // Window is closed — show Open icon (monitor-play) and label
+            btn.setAttribute('aria-label', 'Open Audience View')
+            btn.title = 'Open Audience View'
+            btn.innerHTML = `
+                <svg class="pv-toolbar-icon" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M15.033 9.44a.647.647 0 0 1 0 1.12l-4.065 2.352a.645.645 0 0 1-.968-.56V7.648a.645.645 0 0 1 .967-.56zM12 17v4m-4 0h8"/></svg>
+            `
+        }
+    }
+
+    /**
+     * Close the Start Presentation dialog if open.
+     */
+    closeStartPresentationDialog(): void {
+        if (this.startPresentationDialog) {
+            this.startPresentationDialog.dispose()
+            this.startPresentationDialog = null
+        }
+    }
+
+    /**
+     * Show a transient toast notification when the browser blocks the popup.
+     * Called by PresentationModeCoordinator when popup is blocked.
+     */
+    showPopupBlockToast(): void {
+        if (this.disposed) return
+
+        // Remove existing toast if present
+        this.hidePopupBlockToast()
+
+        const toast = document.createElement('div')
+        toast.className = 'pv-popup-block-toast'
+        toast.setAttribute('role', 'alert')
+        toast.innerHTML = `
+          <span>Audience View was blocked by your browser. Please allow popups for this site.</span>
+          <button type="button" class="pv-popup-block-close" aria-label="Dismiss">&times;</button>
+        `
+
+        const closeBtn = toast.querySelector<HTMLButtonElement>('.pv-popup-block-close')!
+        closeBtn.addEventListener('click', () => {
+            this.hidePopupBlockToast()
+        })
+
+        this.root.appendChild(toast)
+
+        // Auto-dismiss after 5 seconds
+        this.popupToastTimeout = window.setTimeout(() => {
+            this.hidePopupBlockToast()
+        }, 5000)
+    }
+
+    private hidePopupBlockToast(): void {
+        if (this.popupToastTimeout !== null) {
+            clearTimeout(this.popupToastTimeout)
+            this.popupToastTimeout = null
+        }
+        const existing = this.root.querySelector('.pv-popup-block-toast')
+        if (existing) {
+            existing.remove()
+        }
+    }
+
+    // -----------------------------------------------------------------------
     // Layout construction
     // -----------------------------------------------------------------------
 
@@ -437,45 +789,44 @@ export class PresenterView {
               <div class="pv-overflow-summary" style="display:none"></div>
             </div>
             <div class="pv-controls">
-              <span class="pv-control" aria-label="Overview" title="Overview">⊞</span>
-              <span class="pv-control" aria-label="Minimize" title="Minimize">—</span>
-              <span class="pv-control" aria-label="Maximize" title="Maximize / Restore">□</span>
-              <span class="pv-control pv-control-close" aria-label="Close" title="Close presentation">✕</span>
-              <span class="pv-control pv-control-end" aria-label="End" title="End presentation">⏹</span>
+              <button type="button" id="pv-header-help" class="pv-control pv-control-help" aria-label="Keyboard shortcuts help" title="Keyboard shortcuts help">?</button>
             </div>
           </header>
 
-          <section class="pv-previews">
-            <div class="pv-preview">
-              <div class="pv-preview-label">Current Slide</div>
-              <div class="pv-preview-content pv-current-preview"></div>
-            </div>
-            <div class="pv-preview">
-              <div class="pv-preview-label">Next Slide</div>
-              <div class="pv-preview-content pv-next-preview"></div>
-            </div>
-          </section>
-
-          <section class="pv-bottom-panels">
-            <div class="pv-clock-panel">
-              <div class="pv-clock-label">Time Management</div>
-              <div id="presenter-clock" class="pv-clock" aria-live="polite">--:--</div>
-              <div class="pv-clock-spacer"></div>
-            </div>
-            <div class="pv-notes-panel">
-              <div class="pv-notes-label">Speaker Notes</div>
-              <div class="pv-notes-content">
-                <p>These are placeholder speaker notes for the current slide.</p>
-                <p>Use this space to add reminders, key points, or talking notes that only the presenter can see.</p>
-                <p>The notes panel supports vertical scrolling for longer content and prioritizes readability at a distance.</p>
-                <p>Speaker note extraction from Markdown is not yet implemented — this is a layout prototype.</p>
-                <p>Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris.</p>
-                <p>Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident.</p>
-                <p>Sunt in culpa qui officia deserunt mollit anim id est laborum. Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium.</p>
-                <p>Nemo enim ipsam voluptatem quia voluptas sit aspernatur aut odit aut fugit, sed quia consequuntur magni dolores eos qui ratione voluptatem sequi nesciunt.</p>
+          <div class="pv-columns">
+            <!-- Left column (2/3 width): Current Slide + Speaker Notes -->
+            <div class="pv-column-left">
+              <div class="pv-preview">
+                <div class="pv-preview-label">Current Slide</div>
+                <div class="pv-preview-content pv-current-preview"></div>
+              </div>
+              <div class="pv-notes-panel">
+                <div class="pv-notes-label">Speaker Notes</div>
+                <div class="pv-notes-content">
+                  <p>These are placeholder speaker notes for the current slide.</p>
+                  <p>Use this space to add reminders, key points, or talking notes that only the presenter can see.</p>
+                  <p>The notes panel supports vertical scrolling for longer content and prioritizes readability at a distance.</p>
+                  <p>Speaker note extraction from Markdown is not yet implemented — this is a layout prototype.</p>
+                  <p>Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris.</p>
+                  <p>Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident.</p>
+                  <p>Sunt in culpa qui officia deserunt mollit anim id est laborum. Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium.</p>
+                  <p>Nemo enim ipsam voluptatem quia voluptas sit aspernatur aut odit aut fugit, sed quia consequuntur magni dolores eos qui ratione voluptatem sequi nesciunt.</p>
+                </div>
               </div>
             </div>
-          </section>
+
+            <!-- Right column (1/3 width): Next Slide + Clock + Toolbar -->
+            <div class="pv-column-right">
+              <div class="pv-preview">
+                <div class="pv-preview-label">Next Slide</div>
+                <div class="pv-preview-content pv-next-preview"></div>
+              </div>
+              <div class="pv-clock-panel">
+                <div class="pv-clock-label">Time Management</div>
+                <div id="presenter-clock" class="pv-clock" aria-live="polite">--:--</div>
+              </div>
+            </div>
+          </div>
 
           <footer class="pv-progress">
             <div class="pv-progress-bar">
@@ -496,11 +847,31 @@ export class PresenterView {
         if (this.disposed) return
         this.disposed = true
 
+        // Close overview if open
+        if (this.overview) {
+            this.overview.dispose()
+            this.overview = null
+        }
+
+        // Close help dialog if open
+        if (this.helpDialog) {
+            this.helpDialog.dispose()
+            this.helpDialog = null
+        }
+
+        // Close Start Presentation dialog if open
+        if (this.startPresentationDialog) {
+            this.startPresentationDialog.dispose()
+            this.startPresentationDialog = null
+        }
+
         this.clearClock()
         this.unsubscribeRuntime()
+        this.unsubscribeVisibility()
         if (this.unsubscribeOverflow) {
             this.unsubscribeOverflow()
         }
+        this.toolbar.dispose()
         if (this.resizeObserver) {
             this.resizeObserver.disconnect()
             this.resizeObserver = null
@@ -509,6 +880,7 @@ export class PresenterView {
             cancelAnimationFrame(this.pendingScaleFrame)
             this.pendingScaleFrame = null
         }
+        this.hidePopupBlockToast()
         if (this.root.parentNode) {
             this.root.parentNode.removeChild(this.root)
         }

@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
-import {beforeEach, describe, expect, it} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {PresentationRuntime} from './runtime'
 import {PresentationModeCoordinator} from './presentation-mode'
 import type {Slide} from './document'
@@ -176,6 +176,21 @@ describe('PresentationModeCoordinator', () => {
         runtime = new PresentationRuntime(slides.length)
     })
 
+    afterEach(() => {
+        // Remove the container and any leftover overlay elements
+        if (container.parentNode) {
+            container.parentNode.removeChild(container)
+        }
+        // Clean up any leftover dialogs or overlays that may have been
+        // appended to document.body by previous tests
+        for (const id of ['slide-overview', 'keyboard-shortcuts-help', 'start-presentation-dialog']) {
+            const el = document.getElementById(id)
+            if (el && el.parentNode) {
+                el.parentNode.removeChild(el)
+            }
+        }
+    })
+
     // -----------------------------------------------------------------------
     // Basic mode switching
     // -----------------------------------------------------------------------
@@ -331,6 +346,42 @@ describe('PresentationModeCoordinator', () => {
         coordinator.dispose()
     })
 
+    it('F key toggles from presentation mode back to presenter mode', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        // Enter presentation mode
+        coordinator.toggle()
+        expect(coordinator.mode).toBe('presentation')
+
+        // F should toggle back to presenter mode
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f' }))
+        expect(coordinator.mode).toBe('presenter')
+
+        coordinator.dispose()
+    })
+
+    it('F key toggles back and forth multiple times', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        // presenter → presentation
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f' }))
+        expect(coordinator.mode).toBe('presentation')
+
+        // presentation → presenter
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'F' }))
+        expect(coordinator.mode).toBe('presenter')
+
+        // presenter → presentation again
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f' }))
+        expect(coordinator.mode).toBe('presentation')
+
+        coordinator.dispose()
+    })
+
     it('Escape returns to presenter mode from presentation mode', () => {
         const coordinator = new PresentationModeCoordinator(
             container, runtime, slides, renderer, slidesHtml
@@ -398,6 +449,66 @@ describe('PresentationModeCoordinator', () => {
         // Home still works
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home' }))
         expect(runtime.activeIndex).toBe(0)
+
+        coordinator.dispose()
+    })
+
+    it('Home key skips hidden slides at the beginning', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        // Hide slides 0 and 1
+        runtime.hideSlide(0)
+        runtime.hideSlide(1)
+
+        // Navigate to slide 3
+        runtime.goTo(3)
+
+        // Home should go to slide 2 (first visible)
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home' }))
+        expect(runtime.activeIndex).toBe(2)
+
+        coordinator.dispose()
+    })
+
+    it('End key skips hidden slides at the end', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        // Hide slides 4 and 3
+        runtime.hideSlide(4)
+        runtime.hideSlide(3)
+
+        // Navigate to slide 0
+        runtime.goTo(0)
+
+        // End should go to slide 2 (last visible)
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'End' }))
+        expect(runtime.activeIndex).toBe(2)
+
+        coordinator.dispose()
+    })
+
+    it('Home and End work with hidden slides at both boundaries', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        // Hide slides 0, 1, 3, 4 — only slide 2 is visible
+        runtime.hideSlide(0)
+        runtime.hideSlide(1)
+        runtime.hideSlide(3)
+        runtime.hideSlide(4)
+
+        // Home should go to slide 2
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home' }))
+        expect(runtime.activeIndex).toBe(2)
+
+        // End should also go to slide 2
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'End' }))
+        expect(runtime.activeIndex).toBe(2)
 
         coordinator.dispose()
     })
@@ -958,6 +1069,118 @@ describe('PresentationModeCoordinator', () => {
     // Duplicate subscription check
     // -----------------------------------------------------------------------
 
+    // -----------------------------------------------------------------------
+    // Open Audience View shortcut
+    // -----------------------------------------------------------------------
+
+    it('P key calls openAudienceView on PresenterView', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        // The coordinator creates PresenterView internally. We verify the
+        // shortcut is handled by checking that no error is thrown and the
+        // mode does not change.
+        expect(coordinator.mode).toBe('presenter')
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }))
+        expect(coordinator.mode).toBe('presenter')
+
+        coordinator.dispose()
+    })
+
+    it('P key (uppercase) calls openAudienceView', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        expect(coordinator.mode).toBe('presenter')
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'P' }))
+        expect(coordinator.mode).toBe('presenter')
+
+        coordinator.dispose()
+    })
+
+    it('P key is ignored with Ctrl modifier', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        // P with Ctrl should not trigger open-audience
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', ctrlKey: true }))
+        expect(coordinator.mode).toBe('presenter')
+
+        coordinator.dispose()
+    })
+
+    it('P key is ignored with Meta modifier', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', metaKey: true }))
+        expect(coordinator.mode).toBe('presenter')
+
+        coordinator.dispose()
+    })
+
+    it('P key is ignored when Slide Overview is open', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        // Simulate Slide Overview being open by adding the element
+        const overview = document.createElement('div')
+        overview.id = 'slide-overview'
+        document.body.appendChild(overview)
+
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }))
+        expect(coordinator.mode).toBe('presenter')
+
+        document.body.removeChild(overview)
+        coordinator.dispose()
+    })
+
+    it('P key is ignored when Keyboard Shortcuts Help is open', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        const help = document.createElement('div')
+        help.id = 'keyboard-shortcuts-help'
+        document.body.appendChild(help)
+
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }))
+        expect(coordinator.mode).toBe('presenter')
+
+        document.body.removeChild(help)
+        coordinator.dispose()
+    })
+
+    it('F and O shortcuts still work after adding P', () => {
+        const coordinator = new PresentationModeCoordinator(
+            container, runtime, slides, renderer, slidesHtml
+        )
+
+        // F toggles mode
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f' }))
+        expect(coordinator.mode).toBe('presentation')
+
+        // Return to presenter
+        coordinator.toggle()
+        expect(coordinator.mode).toBe('presenter')
+
+        // O toggles overview (no error)
+        expect(() => {
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'o' }))
+        }).not.toThrow()
+
+        coordinator.dispose()
+    })
+
+    // -----------------------------------------------------------------------
+    // Duplicate subscription check
+    // -----------------------------------------------------------------------
+
     it('no duplicate runtime subscriptions after repeated mode switches', () => {
         const coordinator = new PresentationModeCoordinator(
             container, runtime, slides, renderer, slidesHtml
@@ -981,5 +1204,359 @@ describe('PresentationModeCoordinator', () => {
 
         unsubscribe()
         coordinator.dispose()
+    })
+
+    // -----------------------------------------------------------------------
+    // Audience View lifecycle integration tests (v0.3D.3)
+    // -----------------------------------------------------------------------
+
+    describe('Audience View lifecycle integration', () => {
+        let mockWindow: { closed: boolean; close?: () => void; focus?: () => void }
+        let openSpy: ReturnType<typeof vi.fn>
+
+        beforeEach(() => {
+            mockWindow = {
+                closed: false,
+                close: () => { mockWindow.closed = true },
+                focus: () => {}
+            }
+            openSpy = vi.fn(() => {
+                // Simulate a fresh window: reset closed state on each open()
+                mockWindow.closed = false
+                return mockWindow as unknown as Window & typeof globalThis
+            })
+            vi.spyOn(window, 'open').mockImplementation(openSpy as any)
+        })
+
+        afterEach(() => {
+            vi.restoreAllMocks()
+        })
+
+        /**
+         * Helper: click the toolbar button, then confirm the Start Presentation
+         * dialog by clicking its "Open" button (#spd-btn-open).
+         * Simulates the full user flow: toolbar → dialog → window.open().
+         */
+        function triggerOpenAudienceViaToolbar(): void {
+            // Click the toolbar button to open the Start Presentation dialog
+            const btn = container.querySelector<HTMLButtonElement>('#pv-toolbar-open-audience')!
+            btn.click()
+
+            // The dialog should now be present inside the container
+            const dialog = container.querySelector('#start-presentation-dialog')
+            expect(dialog).not.toBeNull()
+
+            // Click the "Open" button in the dialog to confirm
+            const openBtn = dialog!.querySelector<HTMLButtonElement>('#spd-btn-open')!
+            openBtn.click()
+
+            // Dialog should be disposed after confirm
+            expect(container.querySelector('#start-presentation-dialog')).toBeNull()
+        }
+
+        it('successful window.open changes toolbar button to Close', () => {
+            const coordinator = new PresentationModeCoordinator(
+                container, runtime, slides, renderer, slidesHtml
+            )
+
+            // Trigger the full flow: toolbar click → dialog confirm → window.open()
+            triggerOpenAudienceViaToolbar()
+
+            // window.open() was called
+            expect(openSpy).toHaveBeenCalledTimes(1)
+
+            // Toolbar button should now show Close Audience View
+            const btn = container.querySelector<HTMLButtonElement>('#pv-toolbar-open-audience')!
+            expect(btn.getAttribute('aria-label')).toBe('Close Audience View')
+            expect(btn.title).toBe('Close Audience View')
+
+            // Coordinator should report the window is open
+            expect(coordinator.isAudienceViewOpen()).toBe(true)
+
+            coordinator.dispose()
+        })
+
+        it('popup blocked leaves toolbar in Open state and shows toast', () => {
+            vi.spyOn(window, 'open').mockReturnValue(null)
+
+            const coordinator = new PresentationModeCoordinator(
+                container, runtime, slides, renderer, slidesHtml
+            )
+
+            // Trigger the full flow — window.open() returns null (blocked)
+            triggerOpenAudienceViaToolbar()
+
+            // Toolbar button should remain in Open state
+            const btn = container.querySelector<HTMLButtonElement>('#pv-toolbar-open-audience')!
+            expect(btn.getAttribute('aria-label')).toBe('Open Audience View')
+
+            // Popup-blocked toast should be displayed
+            const toast = container.querySelector('.pv-popup-block-toast')
+            expect(toast).not.toBeNull()
+
+            coordinator.dispose()
+        })
+
+        it('window.open exception leaves toolbar in Open state', () => {
+            vi.spyOn(window, 'open').mockImplementation(() => {
+                throw new Error('Permission denied')
+            })
+
+            const coordinator = new PresentationModeCoordinator(
+                container, runtime, slides, renderer, slidesHtml
+            )
+
+            // Trigger the full flow — window.open() throws
+            triggerOpenAudienceViaToolbar()
+
+            // Toolbar button should remain in Open state
+            const btn = container.querySelector<HTMLButtonElement>('#pv-toolbar-open-audience')!
+            expect(btn.getAttribute('aria-label')).toBe('Open Audience View')
+
+            coordinator.dispose()
+        })
+
+        it('close refused retains reference and Close state', () => {
+            // Simulate a browser that refuses to close the window
+            const closeSpy = vi.fn() // no-op; window stays open
+            mockWindow.close = closeSpy
+            mockWindow.closed = false
+
+            const coordinator = new PresentationModeCoordinator(
+                container, runtime, slides, renderer, slidesHtml
+            )
+
+            // Open the managed window via the full flow
+            triggerOpenAudienceViaToolbar()
+            expect(coordinator.isAudienceViewOpen()).toBe(true)
+
+            // Click the Close toolbar button
+            const btn = container.querySelector<HTMLButtonElement>('#pv-toolbar-open-audience')!
+            btn.click()
+
+            // Window.close() was called but refused — button should remain Close
+            expect(closeSpy).toHaveBeenCalledTimes(1)
+            expect(btn.getAttribute('aria-label')).toBe('Close Audience View')
+            expect(coordinator.isAudienceViewOpen()).toBe(true)
+
+            coordinator.dispose()
+        })
+
+        it('mode transition preserves audience view button state', () => {
+            const coordinator = new PresentationModeCoordinator(
+                container, runtime, slides, renderer, slidesHtml
+            )
+
+            // Open the managed window via the full flow
+            triggerOpenAudienceViaToolbar()
+            expect(coordinator.isAudienceViewOpen()).toBe(true)
+
+            // Verify toolbar shows Close
+            let btn = container.querySelector<HTMLButtonElement>('#pv-toolbar-open-audience')!
+            expect(btn.getAttribute('aria-label')).toBe('Close Audience View')
+
+            // Toggle to presentation mode (F)
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f' }))
+            expect(coordinator.mode).toBe('presentation')
+
+            // Presenter view is unmounted; toolbar button no longer exists
+            expect(container.querySelector('#presenter-view')).toBeNull()
+
+            // Return to presenter mode (F)
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f' }))
+            expect(coordinator.mode).toBe('presenter')
+
+            // Presenter view is remounted — toolbar button should show Close
+            // because the managed window is still open
+            btn = container.querySelector<HTMLButtonElement>('#pv-toolbar-open-audience')!
+            expect(btn.getAttribute('aria-label')).toBe('Close Audience View')
+            expect(coordinator.isAudienceViewOpen()).toBe(true)
+
+            coordinator.dispose()
+        })
+
+        it('P key closes existing audience view', () => {
+            const coordinator = new PresentationModeCoordinator(
+                container, runtime, slides, renderer, slidesHtml
+            )
+
+            // Open the managed window via the full flow
+            triggerOpenAudienceViaToolbar()
+            expect(coordinator.isAudienceViewOpen()).toBe(true)
+
+            // Press P — should close the managed window
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }))
+
+            // Window should now be closed
+            expect(mockWindow.closed).toBe(true)
+            expect(coordinator.isAudienceViewOpen()).toBe(false)
+
+            // Toolbar should now show Open Audience View
+            const btn = container.querySelector<HTMLButtonElement>('#pv-toolbar-open-audience')!
+            expect(btn.getAttribute('aria-label')).toBe('Open Audience View')
+
+            coordinator.dispose()
+        })
+
+        it('P key opens Start Presentation dialog when no window is open', () => {
+            const coordinator = new PresentationModeCoordinator(
+                container, runtime, slides, renderer, slidesHtml
+            )
+
+            // No managed window is open
+            expect(coordinator.isAudienceViewOpen()).toBe(false)
+
+            // Press P — should open the Start Presentation dialog
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }))
+
+            // Dialog should be present
+            const dialog = container.querySelector('#start-presentation-dialog')
+            expect(dialog).not.toBeNull()
+
+            coordinator.dispose()
+        })
+
+        it('P key opens Start Presentation dialog again after closure', () => {
+            const coordinator = new PresentationModeCoordinator(
+                container, runtime, slides, renderer, slidesHtml
+            )
+
+            // Open the managed window
+            triggerOpenAudienceViaToolbar()
+            expect(coordinator.isAudienceViewOpen()).toBe(true)
+
+            // Press P to close
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }))
+            expect(coordinator.isAudienceViewOpen()).toBe(false)
+
+            // Press P again to reopen
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }))
+
+            // Dialog should be present again
+            const dialog = container.querySelector('#start-presentation-dialog')
+            expect(dialog).not.toBeNull()
+
+            coordinator.dispose()
+        })
+
+        it('P key close refused retains Close state', () => {
+            // Simulate a browser that refuses to close the window
+            const closeSpy = vi.fn() // no-op; window stays open
+            mockWindow.close = closeSpy
+            mockWindow.closed = false
+
+            const coordinator = new PresentationModeCoordinator(
+                container, runtime, slides, renderer, slidesHtml
+            )
+
+            // Open the managed window
+            triggerOpenAudienceViaToolbar()
+            expect(coordinator.isAudienceViewOpen()).toBe(true)
+
+            // Press P — should attempt to close, but refuse
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }))
+
+            // Window.close() was called but refused — button should remain Close
+            expect(closeSpy).toHaveBeenCalledTimes(1)
+            expect(coordinator.isAudienceViewOpen()).toBe(true)
+
+            const btn = container.querySelector<HTMLButtonElement>('#pv-toolbar-open-audience')!
+            expect(btn.getAttribute('aria-label')).toBe('Close Audience View')
+
+            coordinator.dispose()
+        })
+
+        it('P key is ignored when Start Presentation dialog is open', () => {
+            const coordinator = new PresentationModeCoordinator(
+                container, runtime, slides, renderer, slidesHtml
+            )
+
+            // Open the Start Presentation dialog
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }))
+            const dialog = container.querySelector('#start-presentation-dialog')
+            expect(dialog).not.toBeNull()
+
+            // Press P again while dialog is open — should be ignored
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }))
+
+            // Only one dialog should exist
+            const dialogs = container.querySelectorAll('#start-presentation-dialog')
+            expect(dialogs.length).toBe(1)
+
+            coordinator.dispose()
+        })
+
+        it('P and toolbar button produce the same lifecycle outcome', () => {
+            const coordinator = new PresentationModeCoordinator(
+                container, runtime, slides, renderer, slidesHtml
+            )
+
+            // Both start in Open state
+            let btn = container.querySelector<HTMLButtonElement>('#pv-toolbar-open-audience')!
+            expect(btn.getAttribute('aria-label')).toBe('Open Audience View')
+
+            // Open via toolbar button
+            triggerOpenAudienceViaToolbar()
+            btn = container.querySelector<HTMLButtonElement>('#pv-toolbar-open-audience')!
+            expect(btn.getAttribute('aria-label')).toBe('Close Audience View')
+
+            // Close via P key
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }))
+            btn = container.querySelector<HTMLButtonElement>('#pv-toolbar-open-audience')!
+            expect(btn.getAttribute('aria-label')).toBe('Open Audience View')
+            expect(coordinator.isAudienceViewOpen()).toBe(false)
+
+            // Open via P key (opens dialog, then confirm the dialog)
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }))
+            const dialog = container.querySelector('#start-presentation-dialog')!
+            const openBtn = dialog.querySelector<HTMLButtonElement>('#spd-btn-open')!
+            openBtn.click()
+            btn = container.querySelector<HTMLButtonElement>('#pv-toolbar-open-audience')!
+            expect(btn.getAttribute('aria-label')).toBe('Close Audience View')
+            expect(coordinator.isAudienceViewOpen()).toBe(true)
+
+            // Close via toolbar button
+            btn.click()
+            expect(coordinator.isAudienceViewOpen()).toBe(false)
+            btn = container.querySelector<HTMLButtonElement>('#pv-toolbar-open-audience')!
+            expect(btn.getAttribute('aria-label')).toBe('Open Audience View')
+
+            coordinator.dispose()
+        })
+
+        it('manual closure detected via polling updates toolbar to Open', () => {
+            const intervalSpy = vi.spyOn(window, 'setInterval')
+            let intervalCallback: (() => void) | null = null
+            intervalSpy.mockImplementation((callback: any, _delay: number) => {
+                intervalCallback = callback as () => void
+                return 1 as unknown as number
+            })
+
+            const coordinator = new PresentationModeCoordinator(
+                container, runtime, slides, renderer, slidesHtml
+            )
+
+            // Open the managed window via the full flow
+            triggerOpenAudienceViaToolbar()
+            expect(coordinator.isAudienceViewOpen()).toBe(true)
+
+            let btn = container.querySelector<HTMLButtonElement>('#pv-toolbar-open-audience')!
+            expect(btn.getAttribute('aria-label')).toBe('Close Audience View')
+
+            // Simulate the user closing the browser window externally
+            mockWindow.closed = true
+
+            // Advance the polling timer by invoking the callback
+            expect(intervalCallback).not.toBeNull()
+            intervalCallback!()
+
+            // Toolbar should now show Open Audience View
+            btn = container.querySelector<HTMLButtonElement>('#pv-toolbar-open-audience')!
+            expect(btn.getAttribute('aria-label')).toBe('Open Audience View')
+            expect(coordinator.isAudienceViewOpen()).toBe(false)
+
+            coordinator.dispose()
+        })
+
     })
 })

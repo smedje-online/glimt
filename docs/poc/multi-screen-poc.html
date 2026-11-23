@@ -1,0 +1,1380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Glimt – Multi-Screen &amp; Fullscreen Proof of Concept</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      margin: 0; padding: 1.5rem;
+      background: #1a1a2e; color: #e0e0e0;
+      line-height: 1.6;
+    }
+    h1 { font-size: 1.4rem; margin: 0 0 0.5rem; }
+    h2 { font-size: 1.1rem; margin: 1.5rem 0 0.5rem; border-top: 1px solid #333; padding-top: 0.75rem; }
+    h3 { font-size: 0.95rem; margin: 1rem 0 0.3rem; color: #aaa; }
+    .section { margin-bottom: 2rem; }
+    button {
+      padding: 0.5rem 1rem; border: 1px solid #555; border-radius: 4px;
+      background: #16213e; color: #e0e0e0; cursor: pointer; font-size: 0.85rem;
+      margin: 0.25rem 0.25rem 0.25rem 0;
+    }
+    button:hover { background: #0f3460; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    pre {
+      background: #0a0a1a; padding: 0.75rem; border-radius: 4px;
+      overflow-x: auto; font-size: 0.8rem; white-space: pre-wrap; word-break: break-all;
+    }
+    .badge {
+      display: inline-block; padding: 0.15rem 0.5rem; border-radius: 3px;
+      font-size: 0.75rem; font-weight: bold; margin-left: 0.5rem;
+    }
+    .badge-ok { background: #27ae60; color: #fff; }
+    .badge-warn { background: #f39c12; color: #000; }
+    .badge-fail { background: #c0392b; color: #fff; }
+    .screen-card {
+      border: 1px solid #333; border-radius: 6px; padding: 0.75rem;
+      margin: 0.5rem 0; background: #16213e;
+    }
+    .screen-card.primary { border-color: #27ae60; }
+    .screen-card button { margin-top: 0.5rem; }
+    .log { margin-top: 0.5rem; }
+    .log-entry { padding: 0.2rem 0; border-bottom: 1px solid #222; font-size: 0.8rem; }
+    .log-entry.error { color: #e74c3c; }
+    .log-entry.success { color: #2ecc71; }
+    .log-entry.info { color: #3498db; }
+    .log-entry.warn { color: #f39c12; }
+    .instructions {
+      background: #0f3460; padding: 0.75rem; border-radius: 4px;
+      font-size: 0.85rem; margin: 0.5rem 0;
+    }
+    .instructions code { background: #1a1a2e; padding: 0.1rem 0.3rem; border-radius: 2px; }
+    #popup-status { margin-top: 0.5rem; font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+  <h1>Glimt – Multi-Screen &amp; Fullscreen PoC <span class="badge badge-warn">Development Only</span></h1>
+  <p><em>Isolated experiment for v0.3D.2A. Does not modify production code.</em></p>
+
+  <!-- ========== Test Report ========== -->
+  <div class="section">
+    <h2>Test Report</h2>
+    <p>Environment information and all test log entries are collected automatically. Download the report at any time.</p>
+    <div id="env-info" class="log"></div>
+    <button id="btn-download-report">Download Test Report (JSON)</button>
+    <button id="btn-clear-log" style="margin-left:0.5rem;">Clear Log</button>
+    <div id="report-status" class="log"></div>
+  </div>
+
+  <!-- ========== A. Display Discovery ========== -->
+  <div class="section">
+    <h2>A. Display Discovery</h2>
+    <div>
+      <button id="btn-detect-api">Detect API Support</button>
+      <button id="btn-request-permission" disabled>Request Screen Permission</button>
+    </div>
+    <div id="api-status" class="log"></div>
+    <div id="screen-list"></div>
+  </div>
+
+  <!-- ========== B. Window Placement ========== -->
+  <div class="section">
+    <h2>B. Window Placement</h2>
+    <p>Open a test popup on a selected display using <code>window.open()</code> with positioning features.</p>
+    <div id="placement-controls">
+      <p><em>Request screen permission first (section A), then select a target display below.</em></p>
+    </div>
+    <div id="popup-status"></div>
+    <div id="placement-log" class="log"></div>
+  </div>
+
+  <!-- ========== C. Fullscreen Experiments ========== -->
+  <div class="section">
+    <h2>C. Fullscreen Experiments</h2>
+
+    <h3>C0. Fullscreen Permission Detection</h3>
+    <p>Check whether the Permissions API exposes fullscreen-related permissions.</p>
+    <button id="btn-check-fs-permissions">Check Fullscreen Permissions</button>
+    <div id="fs-permission-log" class="log"></div>
+
+    <h3>C1. Direct fullscreen popup (where supported)</h3>
+    <p>Open a popup and attempt fullscreen immediately using <code>requestFullscreen({ screen })</code>.</p>
+    <div id="fs-direct-controls">
+      <p><em>Requires screen permission first.</em></p>
+    </div>
+    <div id="fs-direct-log" class="log"></div>
+
+    <h3>C2. Local fullscreen from within popup</h3>
+    <p>Open a normal popup; the popup itself contains a button for the user to click to enter fullscreen locally.</p>
+    <button id="btn-open-popup-with-fs">Open Popup with Local Fullscreen Button</button>
+    <div id="fs-local-log" class="log"></div>
+  </div>
+
+  <!-- ========== D. Fallback ========== -->
+  <div class="section">
+    <h2>D. Fallback – When Multi-Screen APIs Are Unavailable</h2>
+    <div id="fallback-info"></div>
+    <button id="btn-fallback-popup">Open Normal Popup (Fallback)</button>
+    <div class="instructions">
+      <strong>Manual fallback instructions:</strong>
+      <ol>
+        <li>Click the button above to open a popup window.</li>
+        <li>Drag the popup to your secondary display.</li>
+        <li>Resize it to fit the display.</li>
+        <li>Press <code>F11</code> (or use the browser menu) to enter fullscreen manually.</li>
+      </ol>
+    </div>
+    <div id="fallback-log" class="log"></div>
+  </div>
+
+  <!-- ========== E. User Activation Research ========== -->
+  <div class="section">
+    <h2>E. User Activation Research</h2>
+    <p>Test whether <code>document.hasFocus()</code> and <code>navigator.userActivation</code> behave as expected after async permission requests.</p>
+    <button id="btn-test-activation">Test User Activation Chain</button>
+    <div id="activation-log" class="log"></div>
+  </div>
+
+  <script>
+    // ============================================================
+    // Structured Test Log – In-Memory Store
+    // ============================================================
+    const testLog = [];
+
+    /**
+     * Log an entry both to the UI container and the in-memory store.
+     * @param {string} containerId - The DOM element ID for the UI log container.
+     * @param {string} message - The log message.
+     * @param {string} type - Severity level: 'info', 'success', 'warn', 'error'.
+     * @param {string} [section] - Optional test section identifier (e.g., 'A', 'B', 'C1', 'D', 'E').
+     */
+    function log(containerId, message, type = 'info', section) {
+      const timestamp = new Date().toISOString();
+      const sectionId = section || inferSection(containerId);
+
+      // Store in memory
+      testLog.push({
+        timestamp,
+        section: sectionId,
+        severity: type,
+        message,
+      });
+
+      // Display in UI
+      const container = document.getElementById(containerId);
+      if (!container) return;
+      const entry = document.createElement('div');
+      entry.className = `log-entry ${type}`;
+      entry.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
+      container.appendChild(entry);
+    }
+
+    /**
+     * Infer a test section label from a container ID when not explicitly provided.
+     */
+    function inferSection(containerId) {
+      const map = {
+        'api-status': 'A',
+        'placement-log': 'B',
+        'fs-permission-log': 'C0',
+        'fs-direct-log': 'C1',
+        'fs-local-log': 'C2',
+        'fallback-log': 'D',
+        'activation-log': 'E',
+      };
+      return map[containerId] || 'unknown';
+    }
+
+    function badge(text, cls) {
+      return `<span class="badge badge-${cls}">${text}</span>`;
+    }
+
+    // ============================================================
+    // State
+    // ============================================================
+    let screenDetails = null;
+    let permissionGranted = false;
+    let popupWindow = null;
+
+    // ============================================================
+    // Environment Detection – Run at Page Load
+    // ============================================================
+    (async function detectEnvironment() {
+      const hasGetScreenDetails = 'getScreenDetails' in window;
+      const hasIsExtended = 'isExtended' in window.screen;
+      const isExtended = hasIsExtended ? window.screen.isExtended : undefined;
+      const hasFullscreenScreenOption = checkFullscreenScreenOption();
+      const hasUserActivation = 'userActivation' in navigator;
+      const hasPermissions = 'permissions' in navigator;
+      const isSecure = window.isSecureContext;
+
+      // Check fullscreen permissions asynchronously
+      let fsPermissions = null;
+      if (hasPermissions) {
+        try {
+          fsPermissions = await checkFullscreenPermissions();
+        } catch (e) {
+          fsPermissions = { error: `${e.name} – ${e.message}` };
+        }
+      }
+
+      const env = {
+        browser: navigator.userAgent,
+        platform: navigator.platform,
+        language: navigator.language,
+        testTimestamp: new Date().toISOString(),
+        secureContext: isSecure,
+        apiCapabilities: {
+          getScreenDetails: hasGetScreenDetails,
+          windowScreenIsExtended: isExtended,
+          requestFullscreenScreenOption: hasFullscreenScreenOption,
+          navigatorUserActivation: hasUserActivation,
+          permissionsApi: hasPermissions,
+        },
+        fullscreenPermissions: fsPermissions,
+        windowScreen: {
+          width: window.screen.width,
+          height: window.screen.height,
+          availWidth: window.screen.availWidth,
+          availHeight: window.screen.availHeight,
+          availLeft: window.screen.availLeft,
+          availTop: window.screen.availTop,
+          colorDepth: window.screen.colorDepth,
+          pixelDepth: window.screen.pixelDepth,
+        },
+      };
+
+      // Store environment in the log
+      testLog.push({
+        timestamp: env.testTimestamp,
+        section: 'env',
+        severity: 'info',
+        message: 'Page loaded — environment detected',
+        env,
+      });
+
+      // Display environment info in the UI
+      const envEl = document.getElementById('env-info');
+      if (envEl) {
+        const pre = document.createElement('pre');
+        pre.textContent = JSON.stringify(env, null, 2);
+        envEl.appendChild(pre);
+      }
+
+      log('report-status', `Environment detected: ${hasGetScreenDetails ? 'Window Management API available' : 'Window Management API NOT available'}`, hasGetScreenDetails ? 'success' : 'warn');
+    })();
+
+    // ============================================================
+    // Test Report – Download and Clear
+    // ============================================================
+    (function initReport() {
+      const btnDownload = document.getElementById('btn-download-report');
+      const btnClear = document.getElementById('btn-clear-log');
+
+      btnDownload.addEventListener('click', () => {
+        const report = buildReport();
+        const json = JSON.stringify(report, null, 2);
+        const blob = new Blob([json], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+
+        // Build filename with browser identifier and timestamp
+        const browserId = extractBrowserId(navigator.userAgent);
+        const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, -5); // 2026-11-22T13-44-00Z
+        const filename = `glimt-multi-screen-test-${browserId}-${ts}.json`;
+
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+
+        log('report-status', `Report downloaded: ${filename} (${testLog.length} entries)`, 'success');
+      });
+
+      btnClear.addEventListener('click', () => {
+        testLog.length = 0;
+        // Clear all UI log containers
+        document.querySelectorAll('.log').forEach(el => el.innerHTML = '');
+        // Re-detect environment so the report isn't completely empty
+        detectEnvironmentAgain();
+        log('report-status', 'Log cleared. Environment re-detected.', 'info');
+      });
+    })();
+
+    /**
+     * Build the full test report object for export.
+     */
+    function buildReport() {
+      // Find the environment entry
+      const envEntry = testLog.find(e => e.section === 'env' && e.env);
+
+      // Extract structured experiment results
+      const experiments = testLog
+        .filter(e => e.experimentType)
+        .map(e => ({
+          timestamp: e.timestamp,
+          section: e.section,
+          experimentType: e.experimentType,
+          severity: e.severity,
+          message: e.message,
+          expectedFailure: e.expectedFailure || false,
+          errorName: e.errorName,
+          errorMessage: e.errorMessage,
+          fullscreenElement: e.fullscreenElement,
+          screenIndex: e.screenIndex,
+          screenRawProperties: e.screenRawProperties,
+          requestedPlacement: e.requestedPlacement,
+          actualPlacement: e.actualPlacement,
+          positionMatches: e.positionMatches,
+          permissionsResult: e.permissionsResult,
+        }));
+
+      // Extract screen enumeration data
+      const screenData = testLog
+        .filter(e => e.section === 'A' && e.screens)
+        .map(e => ({
+          timestamp: e.timestamp,
+          message: e.message,
+          screens: e.screens,
+        }));
+
+      return {
+        title: 'Glimt v0.3D.2A – Multi-Screen & Fullscreen PoC Test Report',
+        generatedAt: new Date().toISOString(),
+        environment: envEntry ? envEntry.env : null,
+        screenEnumeration: screenData.length > 0 ? screenData[0] : null,
+        experiments,
+        entries: testLog.map(e => ({
+          timestamp: e.timestamp,
+          section: e.section,
+          severity: e.severity,
+          message: e.message,
+          expectedFailure: e.expectedFailure || false,
+        })),
+        summary: {
+          totalEntries: testLog.length,
+          bySeverity: {
+            info: testLog.filter(e => e.severity === 'info').length,
+            success: testLog.filter(e => e.severity === 'success').length,
+            warn: testLog.filter(e => e.severity === 'warn').length,
+            error: testLog.filter(e => e.severity === 'error').length,
+          },
+          bySection: countBySection(),
+          expectedFailures: testLog.filter(e => e.expectedFailure).length,
+          unexpectedFailures: testLog.filter(e => e.severity === 'error' && !e.expectedFailure).length,
+        },
+      };
+    }
+
+    function countBySection() {
+      const counts = {};
+      testLog.forEach(e => {
+        counts[e.section] = (counts[e.section] || 0) + 1;
+      });
+      return counts;
+    }
+
+    /**
+     * Extract a short browser identifier from the user agent string.
+     */
+    function extractBrowserId(ua) {
+      if (ua.includes('Firefox')) return 'firefox';
+      if (ua.includes('Edg')) return 'edge';
+      if (ua.includes('OPR') || ua.includes('Opera')) return 'opera';
+      if (ua.includes('Brave') || ua.includes('chrome') && ua.includes('Brave')) return 'brave';
+      if (ua.includes('Vivaldi')) return 'vivaldi';
+      if (ua.includes('Chrome')) return 'chrome';
+      if (ua.includes('Safari')) return 'safari';
+      return 'unknown';
+    }
+
+    /**
+     * Re-run environment detection after clearing the log.
+     */
+    async function detectEnvironmentAgain() {
+      const hasGetScreenDetails = 'getScreenDetails' in window;
+      const hasIsExtended = 'isExtended' in window.screen;
+      const isExtended = hasIsExtended ? window.screen.isExtended : undefined;
+      const hasFullscreenScreenOption = checkFullscreenScreenOption();
+      const hasUserActivation = 'userActivation' in navigator;
+      const hasPermissions = 'permissions' in navigator;
+      const isSecure = window.isSecureContext;
+
+      // Check fullscreen permissions asynchronously
+      let fsPermissions = null;
+      if (hasPermissions) {
+        try {
+          fsPermissions = await checkFullscreenPermissions();
+        } catch (e) {
+          fsPermissions = { error: `${e.name} – ${e.message}` };
+        }
+      }
+
+      const env = {
+        browser: navigator.userAgent,
+        platform: navigator.platform,
+        language: navigator.language,
+        testTimestamp: new Date().toISOString(),
+        secureContext: isSecure,
+        apiCapabilities: {
+          getScreenDetails: hasGetScreenDetails,
+          windowScreenIsExtended: isExtended,
+          requestFullscreenScreenOption: hasFullscreenScreenOption,
+          navigatorUserActivation: hasUserActivation,
+          permissionsApi: hasPermissions,
+        },
+        fullscreenPermissions: fsPermissions,
+        windowScreen: {
+          width: window.screen.width,
+          height: window.screen.height,
+          availWidth: window.screen.availWidth,
+          availHeight: window.screen.availHeight,
+          availLeft: window.screen.availLeft,
+          availTop: window.screen.availTop,
+          colorDepth: window.screen.colorDepth,
+          pixelDepth: window.screen.pixelDepth,
+        },
+      };
+
+      testLog.push({
+        timestamp: env.testTimestamp,
+        section: 'env',
+        severity: 'info',
+        message: 'Page loaded — environment detected',
+        env,
+      });
+
+      const envEl = document.getElementById('env-info');
+      if (envEl) {
+        envEl.innerHTML = '';
+        const pre = document.createElement('pre');
+        pre.textContent = JSON.stringify(env, null, 2);
+        envEl.appendChild(pre);
+      }
+    }
+
+    // ============================================================
+    // A. Display Discovery
+    // ============================================================
+    (function initDiscovery() {
+      const btnDetect = document.getElementById('btn-detect-api');
+      const btnPermission = document.getElementById('btn-request-permission');
+      const statusEl = document.getElementById('api-status');
+
+      btnDetect.addEventListener('click', () => {
+        const hasGetScreenDetails = 'getScreenDetails' in window;
+        const hasIsExtended = 'isExtended' in window.screen;
+        const isExtended = hasIsExtended ? window.screen.isExtended : undefined;
+        const hasFullscreenScreenOption = checkFullscreenScreenOption();
+
+        statusEl.innerHTML = '';
+        const s = document.createElement('pre');
+        s.textContent = JSON.stringify({
+          'getScreenDetails in window': hasGetScreenDetails,
+          'window.screen.isExtended': isExtended,
+          'requestFullscreen screen option': hasFullscreenScreenOption,
+          'navigator.userActivation': 'userActivation' in navigator,
+          'Permissions API': 'permissions' in navigator,
+          'Secure context': window.isSecureContext,
+        }, null, 2);
+        statusEl.appendChild(s);
+
+        if (hasGetScreenDetails) {
+          btnPermission.disabled = false;
+          log('api-status', 'getScreenDetails() is available. Click "Request Screen Permission" to enumerate displays.', 'success');
+        } else {
+          btnPermission.disabled = true;
+          log('api-status', 'getScreenDetails() is NOT available in this browser. Fallback mode only.', 'error');
+        }
+
+        if (isExtended === true) {
+          log('api-status', 'window.screen.isExtended = true (multi-monitor detected, no permission needed).', 'success');
+        } else if (isExtended === false) {
+          log('api-status', 'window.screen.isExtended = false (single monitor or not supported).', 'warn');
+        } else {
+          log('api-status', 'window.screen.isExtended is not available.', 'warn');
+        }
+
+        // Also log basic screen info
+        log('api-status', `window.screen: ${window.screen.width}x${window.screen.height}, avail: ${window.screen.availWidth}x${window.screen.availHeight} at (${window.screen.availLeft}, ${window.screen.availTop})`, 'info');
+      });
+
+      btnPermission.addEventListener('click', async () => {
+        try {
+          screenDetails = await window.getScreenDetails();
+          permissionGranted = true;
+          log('api-status', 'Permission granted. Enumerating screens...', 'success');
+
+          // Store ALL raw ScreenDetailed properties in the structured log
+          if (screenDetails.screens && screenDetails.screens.length > 0) {
+            const screenSummary = screenDetails.screens.map((s, i) => {
+              // Collect all known ScreenDetailed properties
+              const raw = {
+                index: i + 1,
+                id: s.id,
+                left: s.left,
+                top: s.top,
+                width: s.width,
+                height: s.height,
+                availLeft: s.availLeft,
+                availTop: s.availTop,
+                availWidth: s.availWidth,
+                availHeight: s.availHeight,
+                isPrimary: s.isPrimary,
+                isInternal: s.isInternal,
+                label: s.label,
+                pixelRatio: s.pixelRatio,
+                orientation: s.orientation ? s.orientation.type : 'unknown',
+              };
+
+              // Validate coordinates — flag suspicious zero values for non-primary screens
+              const issues = [];
+              if (!s.isPrimary) {
+                if (s.left === 0 && s.top === 0) {
+                  issues.push('Zero coordinates for non-primary screen — may indicate browser limitation');
+                }
+                if (s.width === 0 || s.height === 0) {
+                  issues.push('Zero dimensions for non-primary screen — API may not report physical dimensions');
+                }
+                if (s.availWidth === 0 || s.availHeight === 0) {
+                  issues.push('Zero available dimensions — cannot calculate popup size');
+                }
+              }
+              if (issues.length > 0) {
+                raw.coordinateIssues = issues;
+              }
+
+              return raw;
+            });
+
+            testLog.push({
+              timestamp: new Date().toISOString(),
+              section: 'A',
+              severity: 'success',
+              message: `Screen enumeration: ${screenDetails.screens.length} display(s) detected`,
+              screens: screenSummary,
+            });
+
+            // Log coordinate warnings
+            screenSummary.forEach(s => {
+              if (s.coordinateIssues && s.coordinateIssues.length > 0) {
+                s.coordinateIssues.forEach(issue => {
+                  log('api-status', `Screen ${s.index}: ${issue}`, 'warn');
+                });
+              }
+            });
+          }
+
+          renderScreenList();
+        } catch (err) {
+          log('api-status', `Permission denied or error: ${err.name} – ${err.message}`, 'error');
+          permissionGranted = false;
+
+          // Store permission result in the structured log
+          testLog.push({
+            timestamp: new Date().toISOString(),
+            section: 'A',
+            severity: 'error',
+            message: `Screen permission denied: ${err.name} – ${err.message}`,
+          });
+        }
+      });
+    })();
+
+    function checkFullscreenScreenOption() {
+      // Check if requestFullscreen accepts a screen option by inspecting the method
+      try {
+        const el = document.createElement('div');
+        if (!el.requestFullscreen) return false;
+        // We can't reliably detect the screen option at runtime without actually calling it.
+        // Check if ScreenDetailed interface exists as a proxy.
+        return typeof ScreenDetailed !== 'undefined';
+      } catch {
+        return false;
+      }
+    }
+
+    /**
+     * Check fullscreen-related permissions via the Permissions API.
+     * Returns an object with permission status information.
+     */
+    async function checkFullscreenPermissions() {
+      const result = {
+        permissionsApiAvailable: 'permissions' in navigator,
+        fullscreenPermission: null,
+        automaticFullscreenPermission: null,
+      };
+
+      if (!result.permissionsApiAvailable) {
+        return result;
+      }
+
+      // Check standard fullscreen permission
+      try {
+        // First check if 'fullscreen' is a queryable name
+        const fsStatus = await navigator.permissions.query({ name: 'fullscreen' });
+        result.fullscreenPermission = {
+          state: fsStatus.state,
+          // Listen for changes
+          onChange: () => {},
+        };
+        fsStatus.addEventListener('change', () => {
+          result.fullscreenPermission.state = fsStatus.state;
+        });
+      } catch (e) {
+        result.fullscreenPermission = {
+          error: `${e.name} – ${e.message}`,
+          note: 'fullscreen permission not queryable in this browser',
+        };
+      }
+
+      // Check automatic-fullscreen permission (Chromium experimental)
+      try {
+        const autoFsStatus = await navigator.permissions.query({ name: 'automatic-fullscreen' });
+        result.automaticFullscreenPermission = {
+          state: autoFsStatus.state,
+        };
+        autoFsStatus.addEventListener('change', () => {
+          result.automaticFullscreenPermission.state = autoFsStatus.state;
+        });
+      } catch (e) {
+        result.automaticFullscreenPermission = {
+          error: `${e.name} – ${e.message}`,
+          note: 'automatic-fullscreen permission not available in this browser',
+        };
+      }
+
+      return result;
+    }
+
+    function renderScreenList() {
+      const container = document.getElementById('screen-list');
+      container.innerHTML = '';
+
+      if (!screenDetails || !screenDetails.screens || screenDetails.screens.length === 0) {
+        container.innerHTML = '<p>No screens enumerated.</p>';
+        return;
+      }
+
+      const h3 = document.createElement('h3');
+      h3.textContent = `Available displays (${screenDetails.screens.length}):`;
+      container.appendChild(h3);
+
+      screenDetails.screens.forEach((screen, idx) => {
+        const card = document.createElement('div');
+        card.className = `screen-card${screen.isPrimary ? ' primary' : ''}`;
+
+        // Build raw property object with ALL ScreenDetailed fields
+        const rawProps = {
+          id: screen.id,
+          left: screen.left,
+          top: screen.top,
+          width: screen.width,
+          height: screen.height,
+          availLeft: screen.availLeft,
+          availTop: screen.availTop,
+          availWidth: screen.availWidth,
+          availHeight: screen.availHeight,
+          isPrimary: screen.isPrimary,
+          isInternal: screen.isInternal,
+          label: screen.label,
+          pixelRatio: screen.pixelRatio,
+          orientation: screen.orientation ? screen.orientation.type : 'unknown',
+        };
+
+        // Add coordinate diagnostics for non-primary screens
+        let diagnostics = null;
+        if (!screen.isPrimary) {
+          diagnostics = {
+            note: 'Non-primary screen — coordinate validation',
+            coordinatesAreZero: screen.left === 0 && screen.top === 0,
+            dimensionsAreZero: screen.width === 0 || screen.height === 0,
+            availDimensionsAreZero: screen.availWidth === 0 || screen.availHeight === 0,
+            calculatedPosition: {
+              left: screen.availLeft,
+              top: screen.availTop,
+              width: Math.min(screen.availWidth, 1280),
+              height: Math.min(screen.availHeight, 720),
+            },
+          };
+        }
+
+        card.innerHTML = `
+          <strong>Screen ${idx + 1}</strong> ${screen.isPrimary ? badge('Primary', 'ok') : ''}
+          <pre>${JSON.stringify(rawProps, null, 2)}</pre>
+        `;
+        if (diagnostics) {
+          const diagPre = document.createElement('pre');
+          diagPre.style.color = '#f39c12';
+          diagPre.textContent = JSON.stringify(diagnostics, null, 2);
+          card.appendChild(diagPre);
+        }
+        container.appendChild(card);
+      });
+
+      // Listen for screens change
+      screenDetails.addEventListener('screenschange', () => {
+        log('api-status', 'screenschange event fired – re-enumerating.', 'info');
+        testLog.push({
+          timestamp: new Date().toISOString(),
+          section: 'A',
+          severity: 'info',
+          message: 'screenschange event fired — screen configuration may have changed',
+        });
+        renderScreenList();
+      });
+
+      // Build placement controls
+      buildPlacementControls();
+      buildFullscreenDirectControls();
+    }
+
+    // ============================================================
+    // B. Window Placement
+    // ============================================================
+    function buildPlacementControls() {
+      const container = document.getElementById('placement-controls');
+      container.innerHTML = '';
+
+      if (!screenDetails || !screenDetails.screens.length) {
+        container.innerHTML = '<p>No screens available for placement.</p>';
+        return;
+      }
+
+      screenDetails.screens.forEach((screen, idx) => {
+        const btn = document.createElement('button');
+        btn.textContent = `Open Popup on Screen ${idx + 1}${screen.isPrimary ? ' (Primary)' : ''}`;
+        btn.addEventListener('click', () => openPopupOnScreen(screen, idx));
+        container.appendChild(btn);
+      });
+    }
+
+    function openPopupOnScreen(screen, idx) {
+      const url = window.location.href.split('#')[0] + '#poc-popup';
+      const features = [
+        `left=${screen.availLeft}`,
+        `top=${screen.availTop}`,
+        `width=${Math.min(screen.availWidth, 1280)}`,
+        `height=${Math.min(screen.availHeight, 720)}`,
+        'popup=yes'
+      ].join(',');
+
+      log('placement-log', `Opening popup on Screen ${idx + 1} with features: ${features}`, 'info');
+
+      // Store requested placement in structured log
+      testLog.push({
+        timestamp: new Date().toISOString(),
+        section: 'B',
+        severity: 'info',
+        message: `Popup placement requested on Screen ${idx + 1}`,
+        requestedPlacement: {
+          screenIndex: idx + 1,
+          left: screen.availLeft,
+          top: screen.availTop,
+          width: Math.min(screen.availWidth, 1280),
+          height: Math.min(screen.availHeight, 720),
+          screenRawProperties: {
+            left: screen.left,
+            top: screen.top,
+            width: screen.width,
+            height: screen.height,
+            availLeft: screen.availLeft,
+            availTop: screen.availTop,
+            availWidth: screen.availWidth,
+            availHeight: screen.availHeight,
+            isPrimary: screen.isPrimary,
+            isInternal: screen.isInternal,
+            label: screen.label,
+          },
+        },
+      });
+
+      const opened = window.open(url, `glimt-poc-popup-${idx}`, features);
+      if (!opened) {
+        log('placement-log', 'Popup was BLOCKED by the browser.', 'error');
+        document.getElementById('popup-status').innerHTML = badge('Blocked', 'fail');
+      } else {
+        popupWindow = opened;
+        log('placement-log', `Popup opened successfully. Window reference obtained.`, 'success');
+        log('placement-log', 'NOTE: Actual screen placement must be verified visually – the browser may ignore positioning.', 'warn');
+        document.getElementById('popup-status').innerHTML = badge('Opened', 'ok');
+
+        // Check if we can read the popup's screen position after a delay
+        setTimeout(() => {
+          if (!opened.closed) {
+            try {
+              const info = {
+                screenX: opened.screenX,
+                screenY: opened.screenY,
+                outerWidth: opened.outerWidth,
+                outerHeight: opened.outerHeight,
+              };
+              log('placement-log', `Popup reported position: ${JSON.stringify(info)}`, 'info');
+
+              // Store actual placement in structured log
+              testLog.push({
+                timestamp: new Date().toISOString(),
+                section: 'B',
+                severity: 'info',
+                message: `Popup actual position verified for Screen ${idx + 1}`,
+                actualPlacement: info,
+                requestedPlacement: {
+                  left: screen.availLeft,
+                  top: screen.availTop,
+                },
+                positionMatches: info.screenX === screen.availLeft && info.screenY === screen.availTop,
+              });
+
+              // Compare with expected screen
+              if (info.screenX === screen.availLeft && info.screenY === screen.availTop) {
+                log('placement-log', `Position matches requested screen coordinates.`, 'success');
+              } else {
+                log('placement-log', `Position does NOT match requested screen. Browser may have overridden placement.`, 'warn');
+                // Investigate why
+                if (screen.left === 0 && screen.top === 0 && !screen.isPrimary) {
+                  log('placement-log', `DIAGNOSTIC: Screen ${idx + 1} has zero coordinates (left=${screen.left}, top=${screen.top}). Browser may not support placing windows on non-primary screens with these coordinates.`, 'warn');
+                }
+              }
+            } catch (e) {
+              log('placement-log', `Cannot read popup position (cross-origin or blocked): ${e.message}`, 'warn');
+            }
+          } else {
+            log('placement-log', 'Popup was closed before we could check its position.', 'warn');
+          }
+        }, 1000);
+      }
+    }
+
+    // ============================================================
+    // C. Fullscreen Experiments
+    // ============================================================
+
+    // C0. Fullscreen Permission Detection
+    (function initFsPermissions() {
+      const btn = document.getElementById('btn-check-fs-permissions');
+      btn.addEventListener('click', async () => {
+        const logEl = 'fs-permission-log';
+        const hasPermissions = 'permissions' in navigator;
+
+        if (!hasPermissions) {
+          log(logEl, 'Permissions API not available in this browser.', 'error');
+          testLog.push({
+            timestamp: new Date().toISOString(),
+            section: 'C0',
+            severity: 'error',
+            message: 'Permissions API not available — cannot query fullscreen permissions',
+            experimentType: 'fullscreen-permission-detection',
+          });
+          return;
+        }
+
+        log(logEl, 'Permissions API available. Querying fullscreen permissions...', 'info');
+
+        const result = await checkFullscreenPermissions();
+
+        // Log standard fullscreen permission
+        if (result.fullscreenPermission) {
+          if (result.fullscreenPermission.state) {
+            log(logEl, `Fullscreen permission state: ${result.fullscreenPermission.state}`, 'success');
+          } else if (result.fullscreenPermission.error) {
+            log(logEl, `Fullscreen permission not queryable: ${result.fullscreenPermission.error}`, 'warn');
+          }
+        }
+
+        // Log automatic-fullscreen permission
+        if (result.automaticFullscreenPermission) {
+          if (result.automaticFullscreenPermission.state) {
+            log(logEl, `Automatic fullscreen permission state: ${result.automaticFullscreenPermission.state}`, 'success');
+          } else if (result.automaticFullscreenPermission.error) {
+            log(logEl, `Automatic fullscreen permission not available: ${result.automaticFullscreenPermission.error}`, 'warn');
+          }
+        }
+
+        // Store in structured log
+        testLog.push({
+          timestamp: new Date().toISOString(),
+          section: 'C0',
+          severity: 'info',
+          message: 'Fullscreen permission detection complete',
+          experimentType: 'fullscreen-permission-detection',
+          permissionsResult: {
+            fullscreen: result.fullscreenPermission,
+            automaticFullscreen: result.automaticFullscreenPermission,
+          },
+        });
+
+        // Display raw result
+        const pre = document.createElement('pre');
+        pre.textContent = JSON.stringify(result, null, 2);
+        document.getElementById('fs-permission-log').appendChild(pre);
+      });
+    })();
+
+    // C1. Direct fullscreen popup
+    function buildFullscreenDirectControls() {
+      const container = document.getElementById('fs-direct-controls');
+      container.innerHTML = '';
+
+      if (!screenDetails || !screenDetails.screens.length) {
+        container.innerHTML = '<p>No screens available for fullscreen experiments.</p>';
+        return;
+      }
+
+      screenDetails.screens.forEach((screen, idx) => {
+        const btn = document.createElement('button');
+        btn.textContent = `Open & Fullscreen on Screen ${idx + 1}${screen.isPrimary ? ' (Primary)' : ''}`;
+        btn.addEventListener('click', () => openAndFullscreenOnScreen(screen, idx));
+        container.appendChild(btn);
+      });
+    }
+
+    function openAndFullscreenOnScreen(screen, idx) {
+      const url = window.location.href.split('#')[0] + '#poc-popup-fs';
+      const features = [
+        `left=${screen.availLeft}`,
+        `top=${screen.availTop}`,
+        `width=${screen.availWidth}`,
+        `height=${screen.availHeight}`,
+        'popup=yes'
+      ].join(',');
+
+      log('fs-direct-log', `Opening fullscreen-target popup on Screen ${idx + 1}...`, 'info');
+
+      // Store experiment start in structured log
+      testLog.push({
+        timestamp: new Date().toISOString(),
+        section: 'C1',
+        severity: 'info',
+        message: `Direct fullscreen experiment started on Screen ${idx + 1}`,
+        experimentType: 'direct-fullscreen-from-opener',
+        screenIndex: idx + 1,
+        screenRawProperties: {
+          left: screen.left,
+          top: screen.top,
+          width: screen.width,
+          height: screen.height,
+          availLeft: screen.availLeft,
+          availTop: screen.availTop,
+          availWidth: screen.availWidth,
+          availHeight: screen.availHeight,
+          isPrimary: screen.isPrimary,
+        },
+      });
+
+      const opened = window.open(url, `glimt-poc-fs-${idx}`, features);
+      if (!opened) {
+        log('fs-direct-log', 'Popup was BLOCKED.', 'error');
+        testLog.push({
+          timestamp: new Date().toISOString(),
+          section: 'C1',
+          severity: 'error',
+          message: 'Popup blocked — fullscreen experiment cannot proceed',
+          expectedFailure: false,
+        });
+        return;
+      }
+
+      log('fs-direct-log', 'Popup opened. Attempting requestFullscreen({ screen }) from opener...', 'info');
+
+      // Attempt fullscreen immediately — no artificial delay
+      // User activation from the click that opened the window should still be valid
+      try {
+        const target = opened.document.body;
+        // Check if screen option is supported
+        const opts = (typeof ScreenDetailed !== 'undefined' && screen) ? { screen } : undefined;
+        const optsDesc = opts ? `{ screen: ScreenDetailed }` : '{}';
+        log('fs-direct-log', `Calling opened.document.body.requestFullscreen(${optsDesc})...`, 'info');
+
+        // Monitor fullscreen state changes
+        let fsStateRecorded = false;
+        const fsChangeHandler = () => {
+          const fsElement = opened.document.fullscreenElement;
+          const state = fsElement ? 'fullscreen' : 'not-fullscreen';
+          if (!fsStateRecorded) {
+            log('fs-direct-log', `Fullscreen state change in popup: ${state} (document.fullscreenElement = ${fsElement ? 'yes' : 'null'})`, fsElement ? 'success' : 'warn');
+            testLog.push({
+              timestamp: new Date().toISOString(),
+              section: 'C1',
+              severity: fsElement ? 'success' : 'warn',
+              message: `Fullscreen state change in popup: ${state}`,
+              fullscreenElement: fsElement ? 'body' : null,
+            });
+            fsStateRecorded = true;
+          }
+        };
+        opened.document.addEventListener('fullscreenchange', fsChangeHandler, { once: true });
+
+        target.requestFullscreen(opts).then(() => {
+          log('fs-direct-log', 'Fullscreen request RESOLVED – popup is now fullscreen.', 'success');
+          testLog.push({
+            timestamp: new Date().toISOString(),
+            section: 'C1',
+            severity: 'success',
+            message: 'Direct fullscreen from opener: SUCCESS',
+            experimentType: 'direct-fullscreen-from-opener',
+            expectedFailure: false,
+          });
+          // Verify actual state
+          setTimeout(() => {
+            if (!opened.closed) {
+              const actualFs = opened.document.fullscreenElement;
+              log('fs-direct-log', `Verification: document.fullscreenElement = ${actualFs ? 'body' : 'null'}`, actualFs ? 'success' : 'error');
+              testLog.push({
+                timestamp: new Date().toISOString(),
+                section: 'C1',
+                severity: actualFs ? 'success' : 'error',
+                message: `Fullscreen verification: document.fullscreenElement = ${actualFs ? 'body' : 'null'}`,
+                experimentType: 'direct-fullscreen-from-opener',
+              });
+            }
+          }, 300);
+        }).catch(err => {
+          log('fs-direct-log', `Fullscreen request REJECTED: ${err.name} – ${err.message}`, 'error');
+          log('fs-direct-log', 'This is expected if user activation expired or the browser does not support the screen option.', 'warn');
+          testLog.push({
+            timestamp: new Date().toISOString(),
+            section: 'C1',
+            severity: 'error',
+            message: `Direct fullscreen from opener: REJECTED – ${err.name} – ${err.message}`,
+            experimentType: 'direct-fullscreen-from-opener',
+            expectedFailure: true,
+            errorName: err.name,
+            errorMessage: err.message,
+          });
+        });
+      } catch (e) {
+        log('fs-direct-log', `Synchronous error accessing popup: ${e.name} – ${e.message}`, 'error');
+        testLog.push({
+          timestamp: new Date().toISOString(),
+          section: 'C1',
+          severity: 'error',
+          message: `Synchronous error: ${e.name} – ${e.message}`,
+          experimentType: 'direct-fullscreen-from-opener',
+        });
+      }
+    }
+
+    // C2. Local fullscreen from within popup
+    (function initLocalFullscreen() {
+      const btn = document.getElementById('btn-open-popup-with-fs');
+      btn.addEventListener('click', () => {
+        const url = window.location.href.split('#')[0] + '#poc-popup-local-fs';
+        const features = 'popup=yes,width=800,height=600';
+        const opened = window.open(url, 'glimt-poc-local-fs', features);
+        if (!opened) {
+          log('fs-local-log', 'Popup was BLOCKED.', 'error');
+          testLog.push({
+            timestamp: new Date().toISOString(),
+            section: 'C2',
+            severity: 'error',
+            message: 'Popup blocked — local fullscreen experiment cannot proceed',
+            experimentType: 'local-fullscreen-in-popup',
+          });
+        } else {
+          log('fs-local-log', 'Popup opened. Click the button INSIDE the popup to request fullscreen locally.', 'success');
+          log('fs-local-log', 'This tests whether a local user gesture in the popup can trigger fullscreen.', 'info');
+          testLog.push({
+            timestamp: new Date().toISOString(),
+            section: 'C2',
+            severity: 'info',
+            message: 'Local fullscreen popup opened — waiting for user gesture inside popup',
+            experimentType: 'local-fullscreen-in-popup',
+          });
+
+          // Listen for fullscreen state changes in the popup
+          const checkFsState = () => {
+            if (!opened.closed) {
+              try {
+                const fsElement = opened.document.fullscreenElement;
+                if (fsElement) {
+                  log('fs-local-log', 'Popup entered fullscreen (local gesture confirmed).', 'success');
+                  testLog.push({
+                    timestamp: new Date().toISOString(),
+                    section: 'C2',
+                    severity: 'success',
+                    message: 'Local fullscreen in popup: SUCCESS — user clicked button inside popup',
+                    experimentType: 'local-fullscreen-in-popup',
+                    fullscreenElement: 'body',
+                    expectedFailure: false,
+                  });
+                }
+              } catch (e) {
+                // Cross-origin or popup closed
+              }
+            }
+          };
+          // Poll for fullscreen state changes (fullscreenchange may not fire across windows)
+          const pollInterval = setInterval(checkFsState, 200);
+          opened.addEventListener('unload', () => {
+            clearInterval(pollInterval);
+          });
+          // Stop polling after 30 seconds
+          setTimeout(() => clearInterval(pollInterval), 30000);
+        }
+      });
+    })();
+
+    // Handle popup content – if this page loads with a special hash, render popup-specific UI
+    (function initPopupContent() {
+      const hash = window.location.hash;
+      const isPopup = hash === '#poc-popup' || hash === '#poc-popup-fs' || hash === '#poc-popup-local-fs';
+
+      if (!isPopup) return;
+
+      // Shared: monitor fullscreen state changes
+      const popupLog = document.createElement('div');
+      popupLog.id = 'popup-log';
+      popupLog.className = 'log';
+
+      const logToPopup = (message, type = 'info') => {
+        const entry = document.createElement('div');
+        entry.className = `log-entry ${type}`;
+        entry.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
+        popupLog.appendChild(entry);
+      };
+
+      // Track fullscreen state changes
+      document.addEventListener('fullscreenchange', () => {
+        const fsElement = document.fullscreenElement;
+        if (fsElement) {
+          logToPopup(`fullscreenchange: entered fullscreen (element: ${fsElement.tagName})`, 'success');
+        } else {
+          logToPopup('fullscreenchange: exited fullscreen', 'warn');
+        }
+      });
+
+      if (hash === '#poc-popup' || hash === '#poc-popup-fs') {
+        document.body.innerHTML = '';
+        document.body.style.padding = '1.5rem';
+        document.body.style.fontFamily = 'system-ui, -apple-system, sans-serif';
+        document.body.style.color = '#e0e0e0';
+        document.body.style.background = '#1a1a2e';
+
+        const h1 = document.createElement('h1');
+        h1.textContent = 'Test Popup';
+        document.body.appendChild(h1);
+
+        const info = document.createElement('div');
+        info.innerHTML = `
+          <p>This is a test popup opened by the Multi-Screen PoC.</p>
+          <p><strong>Window hash:</strong> <code>${hash}</code></p>
+          <p><strong>Screen:</strong> ${window.screen.width}x${window.screen.height}</p>
+          <p><strong>Position:</strong> screenX=${window.screenX}, screenY=${window.screenY}</p>
+          <p><strong>Outer dimensions:</strong> ${window.outerWidth}x${window.outerHeight}</p>
+          <hr>
+        `;
+        document.body.appendChild(info);
+
+        const fsBtn = document.createElement('button');
+        fsBtn.id = 'popup-fs-btn';
+        fsBtn.textContent = 'Enter Fullscreen (Local Gesture)';
+        document.body.appendChild(fsBtn);
+
+        document.body.appendChild(popupLog);
+
+        fsBtn.addEventListener('click', () => {
+          logToPopup('Local gesture: calling document.body.requestFullscreen()...', 'info');
+
+          document.body.requestFullscreen().then(() => {
+            logToPopup('Fullscreen entered successfully from local gesture.', 'success');
+            logToPopup(`document.fullscreenElement = ${document.fullscreenElement ? document.fullscreenElement.tagName : 'null'}`, 'success');
+          }).catch(err => {
+            logToPopup(`Fullscreen rejected: ${err.name} – ${err.message}`, 'error');
+          });
+        });
+
+      } else if (hash === '#poc-popup-local-fs') {
+        document.body.innerHTML = '';
+        document.body.style.padding = '1.5rem';
+        document.body.style.fontFamily = 'system-ui, -apple-system, sans-serif';
+        document.body.style.color = '#e0e0e0';
+        document.body.style.background = '#1a1a2e';
+
+        const h1 = document.createElement('h1');
+        h1.textContent = 'Test Popup – Local Fullscreen';
+        document.body.appendChild(h1);
+
+        const info = document.createElement('div');
+        info.innerHTML = `
+          <p>This popup tests <strong>local user gesture</strong> for fullscreen.</p>
+          <p>Click the button below to request fullscreen from within this popup window.</p>
+          <hr>
+          <p><strong>Screen:</strong> ${window.screen.width}x${window.screen.height}</p>
+          <p><strong>Position:</strong> screenX=${window.screenX}, screenY=${window.screenY}</p>
+          <p><strong>Outer dimensions:</strong> ${window.outerWidth}x${window.outerHeight}</p>
+        `;
+        document.body.appendChild(info);
+
+        const fsBtn = document.createElement('button');
+        fsBtn.id = 'popup-fs-btn';
+        fsBtn.style.cssText = 'font-size:1.2rem;padding:1rem 2rem;';
+        fsBtn.textContent = '⬛ Enter Fullscreen';
+        document.body.appendChild(fsBtn);
+
+        document.body.appendChild(popupLog);
+
+        fsBtn.addEventListener('click', () => {
+          logToPopup('Local gesture: calling document.body.requestFullscreen()...', 'info');
+
+          document.body.requestFullscreen().then(() => {
+            logToPopup('Fullscreen entered from local gesture.', 'success');
+            logToPopup(`document.fullscreenElement = ${document.fullscreenElement ? document.fullscreenElement.tagName : 'null'}`, 'success');
+          }).catch(err => {
+            logToPopup(`Fullscreen rejected: ${err.name} – ${err.message}`, 'error');
+          });
+        });
+      }
+    })();
+
+    // ============================================================
+    // D. Fallback
+    // ============================================================
+    (function initFallback() {
+      const info = document.getElementById('fallback-info');
+      const hasApi = 'getScreenDetails' in window;
+
+      if (!hasApi) {
+        info.innerHTML = `
+          <div class="instructions">
+            <strong>This browser does not support the Window Management API.</strong><br>
+            You cannot programmatically discover displays or position windows on specific screens.
+            Use the fallback button below and follow the manual instructions.
+          </div>
+        `;
+      } else {
+        info.innerHTML = `
+          <div class="instructions">
+            <strong>Window Management API is available</strong>, but if permission is denied
+            or you want to test the fallback path, use the button below.
+          </div>
+        `;
+      }
+
+      document.getElementById('btn-fallback-popup').addEventListener('click', () => {
+        const url = window.location.href.split('#')[0] + '#poc-popup';
+        const opened = window.open(url, 'glimt-fallback-popup', 'popup=yes,width=1280,height=720');
+        if (!opened) {
+          log('fallback-log', 'Popup was BLOCKED.', 'error');
+        } else {
+          log('fallback-log', 'Popup opened. Drag it to your secondary display and press F11 for fullscreen.', 'success');
+        }
+      });
+    })();
+
+    // ============================================================
+    // E. User Activation Research
+    // ============================================================
+    (function initActivationTest() {
+      document.getElementById('btn-test-activation').addEventListener('click', async () => {
+        const logEl = 'activation-log';
+
+        // Step 1: Check activation immediately (inside click handler)
+        const uaBefore = navigator.userActivation ? {
+          isActive: navigator.userActivation.isActive,
+          hasBeenActive: navigator.userActivation.hasBeenActive,
+        } : 'Not available';
+        log(logEl, `Before any async work – userActivation: ${JSON.stringify(uaBefore)}`, 'info');
+
+        // Step 2: Try window.open immediately (should work)
+        const testUrl1 = window.location.href.split('#')[0] + '#poc-popup';
+        const w1 = window.open(testUrl1, '_blank', 'popup=yes,width=100,height=100,left=0,top=0');
+        if (w1) {
+          log(logEl, 'window.open() immediately after click: SUCCESS (popup opened)', 'success');
+          w1.close();
+        } else {
+          log(logEl, 'window.open() immediately after click: BLOCKED', 'error');
+        }
+
+        // Step 3: Check activation after a short await
+        await new Promise(r => setTimeout(r, 100));
+        const uaAfterAwait = navigator.userActivation ? {
+          isActive: navigator.userActivation.isActive,
+          hasBeenActive: navigator.userActivation.hasBeenActive,
+        } : 'Not available';
+        log(logEl, `After 100ms await – userActivation: ${JSON.stringify(uaAfterAwait)}`, 'info');
+
+        // Step 4: Try window.open after await (may be blocked)
+        const w2 = window.open(testUrl1, '_blank', 'popup=yes,width=100,height=100,left=0,top=150');
+        if (w2) {
+          log(logEl, 'window.open() after 100ms await: SUCCESS', 'success');
+          w2.close();
+        } else {
+          log(logEl, 'window.open() after 100ms await: BLOCKED', 'error');
+        }
+
+        // Step 5: If getScreenDetails is available, test whether its permission prompt consumes activation
+        if ('getScreenDetails' in window) {
+          log(logEl, '--- Testing getScreenDetails() impact on user activation ---', 'info');
+          log(logEl, 'Calling getScreenDetails() – this may show a permission prompt...', 'info');
+
+          const uaBeforeSD = navigator.userActivation ? navigator.userActivation.isActive : false;
+          log(logEl, `userActivation.isActive before getScreenDetails: ${uaBeforeSD}`, 'info');
+
+          try {
+            const sd = await window.getScreenDetails();
+            log(logEl, 'getScreenDetails() resolved.', 'success');
+
+            const uaAfterSD = navigator.userActivation ? {
+              isActive: navigator.userActivation.isActive,
+              hasBeenActive: navigator.userActivation.hasBeenActive,
+            } : 'Not available';
+            log(logEl, `After getScreenDetails() – userActivation: ${JSON.stringify(uaAfterSD)}`, 'info');
+
+            // Try window.open after getScreenDetails
+            const w3 = window.open(testUrl1, '_blank', 'popup=yes,width=100,height=100,left=0,top=300');
+            if (w3) {
+              log(logEl, 'window.open() after getScreenDetails(): SUCCESS', 'success');
+              w3.close();
+            } else {
+              log(logEl, 'window.open() after getScreenDetails(): BLOCKED – permission request may have consumed activation', 'error');
+            }
+          } catch (err) {
+            log(logEl, `getScreenDetails() rejected: ${err.name} – ${err.message}`, 'error');
+          }
+        } else {
+          log(logEl, 'getScreenDetails not available – skipping activation consumption test.', 'warn');
+        }
+
+        // Step 6: Test requestFullscreen timing — EXPECTED FAILURE
+        // The popup is opened after all prior async work; activation should be expired.
+        log(logEl, '--- [EXPECTED FAILURE] Testing requestFullscreen() after expired activation ---', 'warn');
+        const testDiv = document.createElement('div');
+        testDiv.style.cssText = 'width:200px;height:200px;background:#333;margin:1rem 0;';
+        testDiv.textContent = 'Test element for fullscreen';
+        document.getElementById('activation-log').parentNode.insertBefore(testDiv, document.getElementById('activation-log'));
+
+        const w4 = window.open(testUrl1, '_blank', 'popup=yes,width=100,height=100,left=0,top=450');
+        if (w4) {
+          log(logEl, 'Final window.open(): SUCCESS (popup opened — keeping it open for fullscreen test)', 'success');
+          // Keep the popup open so the fullscreen attempt can complete or fail visibly.
+          // Do NOT close it here — the user should observe the result.
+          log(logEl, 'Popup is intentionally kept open. Check the popup window for the fullscreen result.', 'info');
+          // Try fullscreen on the popup after a short delay
+          setTimeout(() => {
+            if (w4.closed) {
+              log(logEl, 'Popup was closed by the user before fullscreen attempt.', 'warn');
+              return;
+            }
+            try {
+              log(logEl, 'Attempting requestFullscreen() on popup body from opener (expected to fail)…', 'info');
+              w4.document.body.requestFullscreen().then(() => {
+                log(logEl, '[UNEXPECTED] requestFullscreen() on popup after expired activation: SUCCESS', 'success');
+              }).catch(err => {
+                log(logEl, `[EXPECTED FAILURE] requestFullscreen() on popup after expired activation: REJECTED – ${err.name} – ${err.message}`, 'error');
+              });
+            } catch (e) {
+              log(logEl, `Cannot access popup for fullscreen: ${e.message}`, 'error');
+            }
+          }, 500);
+        } else {
+          log(logEl, 'Final window.open(): BLOCKED (expected after expired activation)', 'error');
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

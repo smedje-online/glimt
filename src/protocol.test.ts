@@ -34,6 +34,18 @@ describe('Synchronization Protocol', () => {
             })
         })
 
+        it('creates a valid STATE_UPDATE message with hiddenIndices', () => {
+            const message = createStateUpdate(sessionId, { activeIndex: 2, hiddenIndices: [0, 3] })
+            expect(message).toEqual({
+                type: 'STATE_UPDATE',
+                sessionId: 'session-123',
+                state: {
+                    activeIndex: 2,
+                    hiddenIndices: [0, 3]
+                }
+            })
+        })
+
         it('creates a valid PRESENTER_CLOSED message', () => {
             const message = createPresenterClosed(sessionId)
             expect(message).toEqual({
@@ -83,6 +95,16 @@ describe('Synchronization Protocol', () => {
             expect(isPresentationState({ activeIndex: NaN })).toBe(false)
         })
 
+        it('validates presentation state with hiddenIndices', () => {
+            expect(isPresentationState({ activeIndex: 0, hiddenIndices: [] })).toBe(true)
+            expect(isPresentationState({ activeIndex: 0, hiddenIndices: [1, 3] })).toBe(true)
+            expect(isPresentationState({ activeIndex: 0, hiddenIndices: [0] })).toBe(true)
+            // Invalid hiddenIndices
+            expect(isPresentationState({ activeIndex: 0, hiddenIndices: 'bad' })).toBe(false)
+            expect(isPresentationState({ activeIndex: 0, hiddenIndices: [1, -1] })).toBe(false)
+            expect(isPresentationState({ activeIndex: 0, hiddenIndices: [1, 2.5] })).toBe(false)
+        })
+
         it('validates STATE_REQUEST messages', () => {
             const msg = createStateRequest(sessionId)
             expect(isSyncMessage(msg)).toBe(true)
@@ -129,6 +151,32 @@ describe('Synchronization Protocol', () => {
             expect(isSyncMessage({ type: 'STATE_UPDATE', sessionId, state: { activeIndex: '0' } })).toBe(false)
             expect(isSyncMessage({ type: 'STATE_UPDATE', sessionId, state: { activeIndex: -1 } })).toBe(false)
             expect(isSyncMessage({ type: 'STATE_UPDATE', sessionId, state: { activeIndex: 1.5 } })).toBe(false)
+        })
+
+        it('rejects STATE_UPDATE with invalid hiddenIndices', () => {
+            expect(isSyncMessage({
+                type: 'STATE_UPDATE', sessionId,
+                state: { activeIndex: 0, hiddenIndices: 'bad' }
+            })).toBe(false)
+            expect(isSyncMessage({
+                type: 'STATE_UPDATE', sessionId,
+                state: { activeIndex: 0, hiddenIndices: [1, -1] }
+            })).toBe(false)
+            expect(isSyncMessage({
+                type: 'STATE_UPDATE', sessionId,
+                state: { activeIndex: 0, hiddenIndices: [1, 2.5] }
+            })).toBe(false)
+        })
+
+        it('accepts STATE_UPDATE with valid hiddenIndices', () => {
+            expect(isSyncMessage({
+                type: 'STATE_UPDATE', sessionId,
+                state: { activeIndex: 0, hiddenIndices: [1, 3] }
+            })).toBe(true)
+            expect(isSyncMessage({
+                type: 'STATE_UPDATE', sessionId,
+                state: { activeIndex: 0, hiddenIndices: [] }
+            })).toBe(true)
         })
     })
 })

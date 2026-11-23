@@ -411,7 +411,7 @@ describe('PresenterView overflow warnings', () => {
     }
 
     it('shows no warning when no overflow results are available', () => {
-        const pv = new PresenterView(container, runtime, slides, renderer, store)
+        const pv = new PresenterView(container, runtime, slides, renderer, store, () => {}, () => {})
         flushRaf()
 
         const presenterView = container.querySelector<HTMLElement>('#presenter-view')!
@@ -428,7 +428,7 @@ describe('PresenterView overflow warnings', () => {
             verticalOverflow: 0,
         })
 
-        const pv = new PresenterView(container, runtime, slides, renderer, store)
+        const pv = new PresenterView(container, runtime, slides, renderer, store, () => {}, () => {})
         flushRaf()
 
         const presenterView = container.querySelector<HTMLElement>('#presenter-view')!
@@ -446,7 +446,7 @@ describe('PresenterView overflow warnings', () => {
             verticalOverflow: 0,
         })
 
-        const pv = new PresenterView(container, runtime, slides, renderer, store)
+        const pv = new PresenterView(container, runtime, slides, renderer, store, () => {}, () => {})
         flushRaf()
 
         const presenterView = container.querySelector<HTMLElement>('#presenter-view')!
@@ -465,7 +465,7 @@ describe('PresenterView overflow warnings', () => {
             verticalOverflow: 30,
         })
 
-        const pv = new PresenterView(container, runtime, slides, renderer, store)
+        const pv = new PresenterView(container, runtime, slides, renderer, store, () => {}, () => {})
         flushRaf()
 
         const presenterView = container.querySelector<HTMLElement>('#presenter-view')!
@@ -484,7 +484,7 @@ describe('PresenterView overflow warnings', () => {
             verticalOverflow: 25,
         })
 
-        const pv = new PresenterView(container, runtime, slides, renderer, store)
+        const pv = new PresenterView(container, runtime, slides, renderer, store, () => {}, () => {})
         flushRaf()
 
         const presenterView = container.querySelector<HTMLElement>('#presenter-view')!
@@ -504,7 +504,7 @@ describe('PresenterView overflow warnings', () => {
             verticalOverflow: 0,
         })
 
-        const pv = new PresenterView(container, runtime, slides, renderer, store)
+        const pv = new PresenterView(container, runtime, slides, renderer, store, () => {}, () => {})
         flushRaf()
 
         const presenterView = container.querySelector<HTMLElement>('#presenter-view')!
@@ -529,7 +529,7 @@ describe('PresenterView overflow warnings', () => {
             verticalOverflow: 30,
         })
 
-        const pv = new PresenterView(container, runtime, slides, renderer, store)
+        const pv = new PresenterView(container, runtime, slides, renderer, store, () => {}, () => {})
         flushRaf()
 
         const presenterView = container.querySelector<HTMLElement>('#presenter-view')!
@@ -556,7 +556,7 @@ describe('PresenterView overflow warnings', () => {
             verticalOverflow: 0,
         })
 
-        const pv = new PresenterView(container, runtime, slides, renderer, store)
+        const pv = new PresenterView(container, runtime, slides, renderer, store, () => {}, () => {})
         flushRaf()
 
         // Initially: current=slide 0 (no warning), next=slide 1 (warning)
@@ -576,7 +576,7 @@ describe('PresenterView overflow warnings', () => {
     })
 
     it('updates warnings when overflow results arrive asynchronously', () => {
-        const pv = new PresenterView(container, runtime, slides, renderer, store)
+        const pv = new PresenterView(container, runtime, slides, renderer, store, () => {}, () => {})
         flushRaf()
 
         const presenterView = container.querySelector<HTMLElement>('#presenter-view')!
@@ -611,7 +611,7 @@ describe('PresenterView overflow warnings', () => {
             verticalOverflow: 0,
         })
 
-        const pv = new PresenterView(container, runtime, slides, renderer, store)
+        const pv = new PresenterView(container, runtime, slides, renderer, store, () => {}, () => {})
         flushRaf()
 
         const presenterView = container.querySelector<HTMLElement>('#presenter-view')!
@@ -624,7 +624,7 @@ describe('PresenterView overflow warnings', () => {
     })
 
     it('dispose cleans up overflow subscription', () => {
-        const pv = new PresenterView(container, runtime, slides, renderer, store)
+        const pv = new PresenterView(container, runtime, slides, renderer, store, () => {}, () => {})
         flushRaf()
         pv.dispose()
 
@@ -643,7 +643,7 @@ describe('PresenterView overflow warnings', () => {
     })
 
     it('works without OverflowResultStore (backwards compatibility)', () => {
-        const pv = new PresenterView(container, runtime, slides, renderer, null)
+        const pv = new PresenterView(container, runtime, slides, renderer, null, () => {})
         flushRaf()
 
         // Should not throw
@@ -658,7 +658,7 @@ describe('PresenterView overflow warnings', () => {
             verticalOverflow: 0,
         })
 
-        const pv = new PresenterView(container, runtime, slides, renderer, store)
+        const pv = new PresenterView(container, runtime, slides, renderer, store, () => {}, () => {})
         flushRaf()
 
         const presenterView = container.querySelector<HTMLElement>('#presenter-view')!
@@ -678,7 +678,7 @@ describe('PresenterView overflow warnings', () => {
             incomplete: true,
         })
 
-        const pv = new PresenterView(container, runtime, slides, renderer, store)
+        const pv = new PresenterView(container, runtime, slides, renderer, store, () => {}, () => {})
         flushRaf()
 
         const presenterView = container.querySelector<HTMLElement>('#presenter-view')!
@@ -697,7 +697,7 @@ describe('PresenterView overflow warnings', () => {
             verticalOverflow: 0,
         })
 
-        const pv = new PresenterView(container, runtime, slides, renderer, store)
+        const pv = new PresenterView(container, runtime, slides, renderer, store, () => {}, () => {})
         flushRaf()
 
         const presenterView = container.querySelector<HTMLElement>('#presenter-view')!
@@ -708,12 +708,12 @@ describe('PresenterView overflow warnings', () => {
     })
 
     it('remounting PresenterView re-subscribes correctly', () => {
-        const pv1 = new PresenterView(container, runtime, slides, renderer, store)
+        const pv1 = new PresenterView(container, runtime, slides, renderer, store, () => {})
         flushRaf()
         pv1.dispose()
 
         // Create a new PresenterView in the same container
-        const pv2 = new PresenterView(container, runtime, slides, renderer, store)
+        const pv2 = new PresenterView(container, runtime, slides, renderer, store, () => {})
         flushRaf()
 
         store.report(0, {
@@ -981,7 +981,7 @@ describe('PresenterView global overflow summary', () => {
         store.report(1, { hasOverflow: false, horizontalOverflow: 0, verticalOverflow: 0 })
         store.report(2, { hasOverflow: false, horizontalOverflow: 0, verticalOverflow: 0 })
 
-        const pv = new PresenterView(container, runtime, slides, renderer, store)
+        const pv = new PresenterView(container, runtime, slides, renderer, store, () => {}, () => {})
         flushRaf()
 
         const presenterView = container.querySelector<HTMLElement>('#presenter-view')!
@@ -1001,7 +1001,7 @@ describe('PresenterView global overflow summary', () => {
             verticalOverflow: 0,
         })
 
-        const pv = new PresenterView(container, runtime, slides, renderer, store)
+        const pv = new PresenterView(container, runtime, slides, renderer, store, () => {}, () => {})
         flushRaf()
 
         const presenterView = container.querySelector<HTMLElement>('#presenter-view')!
@@ -1027,7 +1027,7 @@ describe('PresenterView global overflow summary', () => {
             verticalOverflow: 30,
         })
 
-        const pv = new PresenterView(container, runtime, slides, renderer, store)
+        const pv = new PresenterView(container, runtime, slides, renderer, store, () => {}, () => {})
         flushRaf()
 
         const presenterView = container.querySelector<HTMLElement>('#presenter-view')!
@@ -1038,7 +1038,7 @@ describe('PresenterView global overflow summary', () => {
     })
 
     it('count updates when results arrive asynchronously', () => {
-        const pv = new PresenterView(container, runtime, slides, renderer, store)
+        const pv = new PresenterView(container, runtime, slides, renderer, store, () => {}, () => {})
         flushRaf()
 
         const presenterView = container.querySelector<HTMLElement>('#presenter-view')!
@@ -1072,7 +1072,7 @@ describe('PresenterView global overflow summary', () => {
     })
 
     it('shows pending state before all slides have been checked', () => {
-        const pv = new PresenterView(container, runtime, slides, renderer, store)
+        const pv = new PresenterView(container, runtime, slides, renderer, store, () => {}, () => {})
         flushRaf()
 
         const presenterView = container.querySelector<HTMLElement>('#presenter-view')!
@@ -1098,7 +1098,7 @@ describe('PresenterView global overflow summary', () => {
             verticalOverflow: 30,
         })
 
-        const pv = new PresenterView(container, runtime, slides, renderer, store)
+        const pv = new PresenterView(container, runtime, slides, renderer, store, () => {}, () => {})
         flushRaf()
 
         const presenterView = container.querySelector<HTMLElement>('#presenter-view')!
@@ -1127,12 +1127,12 @@ describe('PresenterView global overflow summary', () => {
         })
         store.report(2, { hasOverflow: false, horizontalOverflow: 0, verticalOverflow: 0 })
 
-        const pv1 = new PresenterView(container, runtime, slides, renderer, store)
+        const pv1 = new PresenterView(container, runtime, slides, renderer, store, () => {})
         flushRaf()
         pv1.dispose()
 
         // Remount
-        const pv2 = new PresenterView(container, runtime, slides, renderer, store)
+        const pv2 = new PresenterView(container, runtime, slides, renderer, store, () => {})
         flushRaf()
 
         const presenterView = container.querySelector<HTMLElement>('#presenter-view')!
@@ -1143,7 +1143,7 @@ describe('PresenterView global overflow summary', () => {
     })
 
     it('works without OverflowResultStore (backwards compatibility)', () => {
-        const pv = new PresenterView(container, runtime, slides, renderer, null)
+        const pv = new PresenterView(container, runtime, slides, renderer, null, () => {})
         flushRaf()
 
         const presenterView = container.querySelector<HTMLElement>('#presenter-view')!
@@ -1160,7 +1160,7 @@ describe('PresenterView global overflow summary', () => {
         store.report(1, { hasOverflow: false, horizontalOverflow: 0, verticalOverflow: 0 })
         // Slide 2 has not been checked yet
 
-        const pv = new PresenterView(container, runtime, slides, renderer, store)
+        const pv = new PresenterView(container, runtime, slides, renderer, store, () => {}, () => {})
         flushRaf()
 
         const presenterView = container.querySelector<HTMLElement>('#presenter-view')!
@@ -1175,7 +1175,7 @@ describe('PresenterView global overflow summary', () => {
     })
 
     it('transition from pending to overflow count when overflow is detected later', () => {
-        const pv = new PresenterView(container, runtime, slides, renderer, store)
+        const pv = new PresenterView(container, runtime, slides, renderer, store, () => {}, () => {})
         flushRaf()
 
         const presenterView = container.querySelector<HTMLElement>('#presenter-view')!
@@ -1219,7 +1219,7 @@ describe('PresenterView global overflow summary', () => {
         })
         store.report(2, { hasOverflow: false, horizontalOverflow: 0, verticalOverflow: 0 })
 
-        const pv = new PresenterView(container, runtime, slides, renderer, store)
+        const pv = new PresenterView(container, runtime, slides, renderer, store, () => {}, () => {})
         flushRaf()
 
         const presenterView = container.querySelector<HTMLElement>('#presenter-view')!
@@ -1246,7 +1246,7 @@ describe('PresenterView global overflow summary', () => {
         })
         store.report(2, { hasOverflow: false, horizontalOverflow: 0, verticalOverflow: 0 })
 
-        const pv = new PresenterView(container, runtime, slides, renderer, store)
+        const pv = new PresenterView(container, runtime, slides, renderer, store, () => {}, () => {})
         flushRaf()
 
         const presenterView = container.querySelector<HTMLElement>('#presenter-view')!
@@ -1269,7 +1269,7 @@ describe('PresenterView global overflow summary', () => {
         })
         store.report(2, { hasOverflow: false, horizontalOverflow: 0, verticalOverflow: 0 })
 
-        const pv = new PresenterView(container, runtime, slides, renderer, store)
+        const pv = new PresenterView(container, runtime, slides, renderer, store, () => {}, () => {})
         flushRaf()
 
         const presenterView = container.querySelector<HTMLElement>('#presenter-view')!
@@ -1287,7 +1287,7 @@ describe('PresenterView global overflow summary', () => {
         store.report(1, { hasOverflow: false, horizontalOverflow: 0, verticalOverflow: 0 })
         store.report(2, { hasOverflow: false, horizontalOverflow: 0, verticalOverflow: 0 })
 
-        const pv = new PresenterView(container, runtime, slides, renderer, store)
+        const pv = new PresenterView(container, runtime, slides, renderer, store, () => {}, () => {})
         flushRaf()
 
         const presenterView = container.querySelector<HTMLElement>('#presenter-view')!

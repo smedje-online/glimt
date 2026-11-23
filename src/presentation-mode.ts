@@ -24,7 +24,10 @@ import type { Slide } from './document'
 import type { SlideRenderer } from './renderer'
 import { PresenterView } from './presenter-view'
 import { AudienceView } from './audience-view'
+import { AudienceWindowOpener } from './audience-window-opener'
+import type { PlacementSelection } from './start-presentation-dialog'
 import { ConsoleOverflowReporter, MultiReporter, OverflowChecker, OverflowResultStore } from './overflow'
+import { SHORTCUT_REGISTRY, matchesShortcut } from './keyboard-shortcuts'
 
 // ---------------------------------------------------------------------------
 // Display mode type
@@ -50,6 +53,7 @@ export class PresentationModeCoordinator {
     private fullscreenChangeHandler: (() => void) | null = null
     private overflowChecker: OverflowChecker | null = null
     private overflowResultStore: OverflowResultStore | null = null
+    private audienceOpener: AudienceWindowOpener
     private disposed = false
     // Monotonically increasing sequence number for fullscreen operations.
     // Each mode transition increments it; stale async fullscreen callbacks
@@ -75,6 +79,19 @@ export class PresentationModeCoordinator {
         const multiReporter = new MultiReporter(consoleReporter, this.overflowResultStore)
         this.overflowChecker = new OverflowChecker(multiReporter)
 
+        // Create Audience Window Opener — owned by the coordinator so it
+        // survives PresenterView dispose/recreate during mode transitions.
+        this.audienceOpener = new AudienceWindowOpener({
+            onPopupBlocked: () => {
+                // If PresenterView exists, let it show the toast
+                this.presenterView?.showPopupBlockToast()
+            },
+            onStateChange: (isOpen) => {
+                // Notify the presenter view that the audience window state changed
+                this.presenterView?.onAudienceWindowStateChange(isOpen)
+            }
+        })
+
         // Start in Presenter Mode
         this.mountPresenterView()
         this.attachKeyboardListener()
@@ -89,6 +106,34 @@ export class PresentationModeCoordinator {
      */
     get mode(): DisplayMode {
         return this.currentMode
+    }
+
+    /**
+     * Check if the managed Audience View window is currently open.
+     */
+    isAudienceViewOpen(): boolean {
+        return this.audienceOpener.isOpen()
+    }
+
+    /**
+     * Close the managed Audience View window.
+     * No-op if no managed window is open.
+     */
+    closeAudienceView(): void {
+        this.audienceOpener.closeManagedWindow()
+    }
+
+    /**
+     * Toggle the managed Audience View window.
+     * If open, closes it. If closed, opens the Start Presentation dialog.
+     * This matches the toolbar button behavior exactly.
+     */
+    toggleAudienceView(): void {
+        if (this.audienceOpener.isOpen()) {
+            this.closeAudienceView()
+        } else {
+            this.presenterView?.openStartPresentationDialog()
+        }
     }
 
     /**
@@ -136,6 +181,8 @@ export class PresentationModeCoordinator {
         this.overflowChecker = null
         this.overflowResultStore?.dispose()
         this.overflowResultStore = null
+        this.audienceOpener.stopPolling()
+        this.audienceOpener.dispose()
 
         this.detachKeyboardListener()
         this.detachFullscreenChangeListener()
@@ -170,8 +217,29 @@ export class PresentationModeCoordinator {
             this.runtime,
             this.slides,
             this.renderer,
-            this.overflowResultStore
+            this.overflowResultStore,
+            (selection?: PlacementSelection) => {
+                // onOpenAudience callback — delegates to the coordinator's opener
+                // If the audience window is already open, reuse it.
+                // Otherwise, open with the selected screen placement.
+                const success = this.audienceOpener.open(selection?.type === 'screen' ? { screen: selection.screen } : undefined)
+                // Only notify PresenterView of open state if the window actually opened.
+                // On failure, onStateChange(false) is not fired; the button stays in Open state.
+                if (success) {
+                    this.presenterView?.onAudienceWindowStateChange(true)
+                }
+            },
+            () => {
+                // onCloseAudience callback — close the managed window
+                this.closeAudienceView()
+            }
         )
+
+        // Sync audience view state from the opener, which survives mode transitions.
+        // This ensures the toolbar button reflects the correct state after F → Presenter Mode.
+        if (this.audienceOpener.isOpen()) {
+            this.presenterView.onAudienceWindowStateChange(true)
+        }
     }
 
     private mountPresentationView(): void {
@@ -345,46 +413,103 @@ export class PresentationModeCoordinator {
                 }
             }
 
-            switch (event.key) {
-                case 'f':
-                case 'F':
-                    event.preventDefault()
-                    this.toggle()
-                    break
+            // If any overlay/dialog is open, let it handle keyboard input.
+            // Only one modal may be active at a time — do not allow P to
+            // replace an existing overlay.
+            const overviewOpen = document.getElementById('slide-overview') !== null
+            const helpOpen = document.getElementById('keyboard-shortcuts-help') !== null
+            const startPresentationOpen = document.getElementById('start-presentation-dialog') !== null
 
-                case 'Escape':
-                    if (this.currentMode === 'presentation') {
-                        event.preventDefault()
-                        this.enterPresenterMode()
-                    }
-                    break
+            if (overviewOpen || helpOpen || startPresentationOpen) {
+                return
+            }
 
-                // Navigation keys — work in both modes
-                case 'ArrowRight':
-                case 'PageDown':
-                case ' ':
+            // Registry-driven shortcut matching
+            for (const shortcut of SHORTCUT_REGISTRY) {
+                // Filter by context — skip shortcuts that don't apply to the current mode
+                if (shortcut.context !== 'both' && shortcut.context !== this.currentMode) continue
+                if (matchesShortcut(event, shortcut)) {
                     event.preventDefault()
-                    this.runtime.next()
+                    this.handleAction(shortcut.actionId)
                     break
-
-                case 'ArrowLeft':
-                case 'PageUp':
-                    event.preventDefault()
-                    this.runtime.previous()
-                    break
-
-                case 'Home':
-                    event.preventDefault()
-                    this.runtime.goTo(0)
-                    break
-
-                case 'End':
-                    event.preventDefault()
-                    this.runtime.goTo(this.runtime.totalSlides - 1)
-                    break
+                }
             }
         }
         document.addEventListener('keydown', this.keydownHandler)
+    }
+
+    /**
+     * Handle a shortcut action identified by its stable actionId.
+     * Maps registry actions to existing behavior.
+     */
+    private handleAction(actionId: string): void {
+        switch (actionId) {
+            case 'navigate-next':
+                this.runtime.next()
+                break
+
+            case 'navigate-previous':
+                this.runtime.previous()
+                break
+
+            case 'navigate-first':
+                // Find the first visible slide, skipping hidden slides at the beginning
+                this.navigateFirstVisible()
+                break
+
+            case 'navigate-last':
+                // Find the last visible slide, skipping hidden slides at the end
+                this.navigateLastVisible()
+                break
+
+            case 'toggle-mode':
+                this.toggle()
+                break
+
+            case 'toggle-overview':
+                if (this.currentMode === 'presenter' && this.presenterView) {
+                    this.presenterView.toggleOverview()
+                }
+                break
+
+            case 'return-to-presenter':
+                if (this.currentMode === 'presentation') {
+                    this.enterPresenterMode()
+                }
+                break
+
+            case 'open-audience':
+                if (this.currentMode === 'presenter') {
+                    // Toggle: close if open, open Start Presentation dialog if closed.
+                    // Routes through the same logic as the toolbar button.
+                    this.toggleAudienceView()
+                }
+                break
+        }
+    }
+
+    /**
+     * Navigate to the first visible slide, skipping hidden slides at the beginning.
+     */
+    private navigateFirstVisible(): void {
+        for (let i = 0; i < this.runtime.totalSlides; i++) {
+            if (!this.runtime.isSlideHidden(i)) {
+                this.runtime.goTo(i)
+                return
+            }
+        }
+    }
+
+    /**
+     * Navigate to the last visible slide, skipping hidden slides at the end.
+     */
+    private navigateLastVisible(): void {
+        for (let i = this.runtime.totalSlides - 1; i >= 0; i--) {
+            if (!this.runtime.isSlideHidden(i)) {
+                this.runtime.goTo(i)
+                return
+            }
+        }
     }
 
     private detachKeyboardListener(): void {

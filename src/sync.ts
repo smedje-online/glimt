@@ -29,10 +29,22 @@ import {
 // ---------------------------------------------------------------------------
 
 /**
+ * Build a PresentationState object from the current runtime state.
+ */
+function buildState(runtime: PresentationRuntime): PresentationState {
+    const hidden = runtime.hiddenIndices
+    if (hidden.length > 0) {
+        return { activeIndex: runtime.activeIndex, hiddenIndices: hidden }
+    }
+    return { activeIndex: runtime.activeIndex }
+}
+
+/**
  * Connects an authoritative PresentationRuntime to a BroadcastChannelTransport.
  *
  * Responsibilities:
  * - Publish STATE_UPDATE when the active slide changes.
+ * - Publish STATE_UPDATE when visibility state changes.
  * - Respond to STATE_REQUEST with the current state.
  * - Send PRESENTER_CLOSED on disposal.
  * - Keep synchronization logic outside PresentationRuntime.
@@ -42,6 +54,7 @@ export class PresenterSync {
     private readonly runtime: PresentationRuntime
     private readonly sessionId: string
     private readonly unsubscribeRuntime: () => void
+    private readonly unsubscribeVisibility: () => void
     private disposed = false
 
     constructor(
@@ -53,10 +66,16 @@ export class PresenterSync {
         this.sessionId = sessionId
         this.transport = new BroadcastChannelTransport(sessionId, provider)
 
-        // Broadcast state changes
-        this.unsubscribeRuntime = runtime.subscribe(index => {
+        // Broadcast state changes on navigation
+        this.unsubscribeRuntime = runtime.subscribe(() => {
             if (this.disposed) return
-            this.transport.send(createStateUpdate(sessionId, { activeIndex: index }))
+            this.transport.send(createStateUpdate(sessionId, buildState(runtime)))
+        })
+
+        // Broadcast state changes on visibility changes
+        this.unsubscribeVisibility = runtime.subscribeVisibility(() => {
+            if (this.disposed) return
+            this.transport.send(createStateUpdate(sessionId, buildState(runtime)))
         })
 
         // Respond to incoming messages
@@ -74,6 +93,7 @@ export class PresenterSync {
         if (this.disposed) return
         this.disposed = true
         this.unsubscribeRuntime()
+        this.unsubscribeVisibility()
         this.transport.send(createPresenterClosed(this.sessionId))
         this.transport.close()
     }
@@ -81,9 +101,7 @@ export class PresenterSync {
     private handleMessage(message: SyncMessage): void {
         if (isStateRequestMessage(message)) {
             // Respond with current state
-            this.transport.send(createStateUpdate(this.sessionId, {
-                activeIndex: this.runtime.activeIndex
-            }))
+            this.transport.send(createStateUpdate(this.sessionId, buildState(this.runtime)))
         }
     }
 }
@@ -91,6 +109,12 @@ export class PresenterSync {
 // ---------------------------------------------------------------------------
 // Audience Sync
 // ---------------------------------------------------------------------------
+
+/**
+ * Callback invoked when a valid state update is received.
+ * Receives the active index and optional hidden slide indices.
+ */
+export type AudienceStateChangeHandler = (index: number, hiddenIndices: number[]) => void
 
 /**
  * Connects a read-only Audience view to a Presenter via BroadcastChannelTransport.
@@ -114,9 +138,14 @@ export class AudienceSync {
     private _activeIndex = -1
 
     /**
+     * The last known hidden slide indices.
+     */
+    private _hiddenIndices: number[] = []
+
+    /**
      * Callback invoked when a valid state update is received.
      */
-    onStateChange: ((index: number) => void) | null = null
+    onStateChange: AudienceStateChangeHandler | null = null
 
     constructor(
         sessionId: string,
@@ -144,6 +173,13 @@ export class AudienceSync {
      */
     get activeIndex(): number {
         return this._activeIndex
+    }
+
+    /**
+     * Get the last known hidden slide indices.
+     */
+    get hiddenIndices(): number[] {
+        return this._hiddenIndices
     }
 
     /**
@@ -184,9 +220,13 @@ export class AudienceSync {
         // does not know the slide count. The caller (e.g., AudienceView) should
         // validate the index against the actual slide count before applying it.
 
+        // Extract hidden indices
+        const hiddenIndices = state.hiddenIndices ?? []
+
         this._activeIndex = index
+        this._hiddenIndices = hiddenIndices
         if (this.onStateChange) {
-            this.onStateChange(index)
+            this.onStateChange(index, hiddenIndices)
         }
     }
 }

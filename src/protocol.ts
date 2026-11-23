@@ -7,10 +7,15 @@
 
 /**
  * Authoritative presentation state payload.
- * Initially contains only the active slide index required for synchronization.
+ * Contains the active slide index and optional visibility information.
  */
 export interface PresentationState {
     activeIndex: number
+    /**
+     * Array of hidden slide indices (zero-based).
+     * Empty array or undefined means all slides are visible.
+     */
+    hiddenIndices?: number[]
 }
 
 /**
@@ -91,11 +96,29 @@ export function isPresentationState(value: unknown): value is PresentationState 
     }
 
     const candidate = value as Record<string, unknown>
-    return (
+    const hasValidActiveIndex =
         typeof candidate.activeIndex === 'number' &&
         Number.isInteger(candidate.activeIndex) &&
         candidate.activeIndex >= 0
-    )
+
+    if (!hasValidActiveIndex) {
+        return false
+    }
+
+    // hiddenIndices is optional; if present, it must be an array of non-negative integers
+    if ('hiddenIndices' in candidate) {
+        const indices = candidate.hiddenIndices
+        if (!Array.isArray(indices)) {
+            return false
+        }
+        for (const idx of indices) {
+            if (typeof idx !== 'number' || !Number.isInteger(idx) || idx < 0) {
+                return false
+            }
+        }
+    }
+
+    return true
 }
 
 export function isSyncMessage(value: unknown): value is SyncMessage {
