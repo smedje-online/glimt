@@ -4,9 +4,9 @@ Glimt is an experimental, independent presentation engine built with open web te
 
 ## What Glimt does
 
-Glimt v0.3 provides a **Presenter View** and synchronized **Audience View** for two-screen presentations:
+Glimt v0.3.0 provides a **Presenter View** and synchronized **Audience View** for two-screen presentations:
 
-- **Presenter View** — Two-column layout with current and next slide previews, clock, speaker notes area, progress bar, and a persistent toolbar with navigation and visibility controls.
+- **Presenter View** — Two-column layout with current and next slide previews, clock, placeholder speaker-notes area, progress bar, and a persistent toolbar with navigation and visibility controls.
 - **Audience View** — Clean, full-window slide display synchronized with the Presenter via `BroadcastChannel`. Supports fullscreen with an auto-hiding toolbar.
 - **Slide Overview** — Grid of all slides as thumbnails, with per-slide visibility toggles and keyboard navigation.
 - **Presentation Mode** — Toggle fullscreen presentation in the Presenter window (`F` key), independent of the managed Audience View.
@@ -46,7 +46,7 @@ These are directions, not release commitments.
 
 ## Project status
 
-Glimt v0.3 is a functional experimental prototype with Presenter View, Audience View synchronization, and slide management. It is not a production-ready or publicly released presentation platform.
+Glimt v0.3.0 is a functional experimental prototype with Presenter View, Audience View synchronization, and slide management. This milestone does not claim a public release or production readiness. See [project status](STATUS.md) for the current adoption iteration and open decisions.
 
 ## Browser Compatibility
 
@@ -75,5 +75,7 @@ These observations are based on current browser behavior and may change as brows
 - [Markdown and slide boundaries](docs/markdown.md)
 - [Architecture](docs/architecture.md)
 - [Project foundation](docs/project-foundation.md)
+- [Project status](STATUS.md)
+- [Changelog](CHANGELOG.md)
 
-The project is personal and open-source-oriented; a public release and contribution arrangements are not yet settled.
+The source repository is hosted on [GitHub](https://github.com/smedje-online/glimt). The project is personal and open-source-oriented; public release and contribution arrangements are not yet settled.
