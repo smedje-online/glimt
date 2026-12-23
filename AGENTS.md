@@ -1,63 +1,48 @@
 # Glimt — Agent Instructions
 
+## Shared development practices
+
+Follow the [Smedje Development Guide](https://github.com/smedje-online/development-practices/blob/main/DEVELOPMENT-GUIDE.md) for development, implementation, review, and acceptance practices. That guide is authoritative for shared process; this file records only Glimt-specific technical context and constraints. Do not duplicate the shared guide here.
+
 ## Project purpose
 
-Glimt is a personal learning and experimentation project for **Markdown-first, browser-based presentations** using open web technologies. The author owns the Markdown content independently of the presentation software. Presenter View and a useful two-screen experience are central goals.
+Glimt is a personal learning and experimentation project for **Markdown-first, browser-based presentations** using open web technologies. Authors own their Markdown content independently of the presentation software. Presenter View and a useful two-screen experience are central goals.
 
-Glimt is **independent of Marp Core**. Marp inspired the project, but its former dependency has been removed. Do not reintroduce it or assume Marp-specific Markdown is a requirement. A future open-source release is possible, not a present requirement.
+Glimt is **independent of Marp Core**. Marp inspired the project, but its former dependency has been removed. Do not reintroduce it or assume Marp-specific Markdown is required. A future open-source release is possible, not a current requirement.
 
 ## Source of truth
 
-- For what currently works, inspect **repository code and tests**; do not assume documentation is up to date.
-- Read `docs/project-foundation.md` (if present) and the relevant architecture/Markdown documentation for agreed direction, scope, and open questions.
-- Follow the developer's explicit task instructions. If code, tests, and documentation disagree, identify the disagreement before acting; do not silently reconcile it.
-- Distinguish **implemented behavior**, **agreed design goals**, and **ideas for later**.
+- Inspect repository code and tests for implemented behavior; do not assume documentation is current.
+- Read `docs/project-foundation.md` and relevant architecture/Markdown documentation for agreed direction, scope, and open questions.
+- If code, tests, and documentation disagree, identify the discrepancy before acting. Distinguish implemented behavior, agreed design goals, and future ideas.
 
-## Current architecture and stack
+## Product baseline and scope
 
-- **TypeScript**, **Vite**, **npm**, **Vitest**, vanilla HTML/CSS and browser APIs; **WebStorm** is the primary IDE.
-- **`markdown-it`** parses Markdown; an adapter (`MarkdownItRenderer` implementing `SlideRenderer`) renders slide content into HTML. Do not write a general-purpose Markdown parser.
-- **Document Layer** (`parseDocument` in `src/document.ts`) interprets slide boundaries independently of the DOM and renderer. Supported strategies are `separator` (default), `heading` (default H2), and experimental `both`.
-- **PresentationRuntime** manages slide state/navigation without depending on Markdown, DOM, or a server.
-- **AudienceView** updates displayed slides and the slide counter based on runtime state.
-- **`main.ts`** is the composition root connecting document parsing, rendering, runtime, view, and keyboard handling. It is acceptable for a bootstrap module to coordinate these responsibilities.
-- Check actual file locations and APIs before relying on these descriptions; they can change during development.
+- The completed product baseline is **v0.3.0**, a functional experimental prototype, not a claim of public release.
+- The next planned product milestone is **v0.4**, covering transitions, fragments, and animations. Its design decisions and acceptance criteria are not yet settled.
+- See [`STATUS.md`](STATUS.md) for the current adoption iteration, relevant limitations, open decisions, and next action.
+- Do not turn roadmap ideas into present-day defects or broaden a task without a concrete requirement.
 
-## Current scope
+## Project-specific architecture and constraints
 
-- **Milestone 0.1** (Markdown → document/slides → HTML → navigation) is functionally achieved as an experimental prototype, not a public release.
-- **Milestone 0.2** is the next focus: a minimal **Presenter View** and synchronization of active-slide state across two browser windows. Clarify ownership of state and acceptance criteria before implementing the design.
-- Speaker notes, rich presenter controls, transitions, fragments, themes, CLI, packaging, offline export, and other roadmap items are **not implemented requirements** unless explicitly requested.
-- Avoid turning roadmap ideas into present-day defects or broad unsolicited work.
+- **TypeScript**, **Vite**, **npm**, **Vitest**, vanilla HTML/CSS, and browser APIs; **WebStorm** is the primary IDE.
+- `markdown-it` parses Markdown. `MarkdownItRenderer` implements `SlideRenderer` and renders slide content; do not write a general-purpose Markdown parser.
+- `parseDocument` in `src/document.ts` interprets slide boundaries independently of the DOM and renderer. Strategies are `separator` (default), `heading` (default H2), and experimental `both`.
+- `PresentationRuntime` manages presentation state/navigation without depending on Markdown, DOM, or a server. `AudienceView` reflects runtime state in the audience display.
+- `main.ts` is the composition root for document parsing, rendering, runtime, views, and keyboard handling.
+- Preserve the separation between document interpretation, HTML rendering, presentation state, views, and any future server/build components. Verify current file locations and APIs before relying on this summary.
+- Prefer standard Markdown, open browser standards, portability, and minimal mandatory external services. Treat Markdown edge cases and documented limitations as things to verify.
+- Do not change architecture or add major dependencies without discussing alternatives and obtaining product-owner approval.
 
-## Engineering principles
+## Language
 
-- Prefer standard Markdown, open browser standards, portability, and minimal mandatory external services.
-- Separate document interpretation, HTML rendering, presentation state, views, and any future server/build components.
-- Make small, understandable, reviewable, testable changes. Avoid unrelated refactoring, speculative abstractions, premature optimization, and new dependencies without a concrete reason.
-- Be mindful of Markdown edge cases (thematic breaks, code blocks, headings and document-wide references). Treat existing behavior and limitations as things to verify, not assumptions to paper over.
-- Do not change architecture or add major dependencies without discussing alternatives and obtaining approval.
+- Communicate with the developer in **Danish**.
+- Technical documentation, source code, code comments, prompts, and commit messages use **English**, following the shared guide.
+- The existing user interface is in English, unlike the shared Danish UI default. This is a known deviation pending a product-owner decision; do not translate UI strings or add internationalization unless explicitly requested.
 
-## Working with the developer
+## Scope and handoff
 
-- Communicate in **Danish**. Keep source code, identifiers, API names, commands, and relevant technical terms in English.
-- Explain significant decisions and tradeoffs concisely. Be constructively critical and prioritize findings as **current issue**, **later consideration**, or **not worth changing now**.
-- Keep the developer in control of architectural decisions, Git commits, and scope.
-
-### Analysis and review tasks
-
-- Read the relevant implementation before making claims.
-- Do **not** edit files, install packages, or execute commands that mutate project state.
-- Cite relevant file paths, and distinguish evidence from assumptions.
-
-### Implementation tasks
-
-- Inspect the affected code, state your intended scope, and then make the smallest necessary changes.
-- Add or update focused tests when appropriate, but **leave test execution to the developer unless explicitly asked**. Do not repeatedly invoke tests in an autonomous loop.
-- Report exact commands the developer can run (for example `npm test` and `npm run build`), and never claim checks passed unless they were actually executed.
-- Summarize modified files, behavior, limitations, and documentation that may need updating.
-- Do not create commits, push branches, or alter unrelated files unless requested.
-
-### Architecture decisions
-
-Before substantial architectural changes, new frameworks, or major dependencies: present viable alternatives, explain tradeoffs, recommend the simplest option, and wait for approval.
+- Apply the shared guide proportionately to the task. State scope and acceptance criteria for implementation work, choose verification appropriate to the risk, and report exact commands and actual results.
+- Keep changes small, understandable, reviewable, and testable. Avoid unrelated refactoring, speculative abstractions, premature optimization, and dependencies without a concrete need.
+- Keep the developer in control of product direction, architectural decisions, scope, commits, and releases. Do not commit, push, merge, tag, or release unless explicitly requested.
+- For reviews, distinguish evidence from assumptions and cite relevant files. Independent review and product-owner acceptance remain separate from implementation completion.
