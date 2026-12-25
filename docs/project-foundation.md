@@ -1,6 +1,6 @@
 # Glimt — Project Foundation and Working Instructions
 
-**Revision:** 23 December 2026 — DP-01 documentation adoption
+**Revision:** 25 December 2026 — DP-01 and 0.4A acceptance
 **Status:** Functional prototype with Presenter View and Audience View synchronization; no public release
 **Project:** Glimt
 **Working tagline:** *Present freely.*
@@ -65,7 +65,7 @@ Milestone **v0.3.0 is functionally achieved for the prototype**, not a productio
 
 ## 4. Document model and slide boundaries
 
-`parseDocument(source, options?)` returns a `PresentationDocument` with `slides`. A slide currently contains a zero-based `index` and a `markdown` string. The model contains neither browser DOM nor rendered HTML.
+`parseDocument(source, options?)` returns a `PresentationDocument` with `slides`. A slide currently contains a zero-based `index`, original `markdown` and comment-filtered `renderedMarkdown`. The model contains neither browser DOM nor rendered HTML. These options describe v0.3.0; see the [target document rules](design/v0.4.md#document) for the planned change.
 
 Current TypeScript API:
 
@@ -206,9 +206,12 @@ Milestones indicate direction, not release commitments.
 | **0.1** | Markdown parsing, rendering, and runtime | **Functionally achieved:** Markdown → slides → HTML → navigation; tests and documentation |
 | **0.2** | Presenter View and synchronization | **Functionally achieved:** Presenter View, Audience View, `BroadcastChannel` synchronization, slide visibility, blackout, and overflow detection |
 | **0.3** | Presenter toolbar, slide overview, and presentation controls | **Functionally achieved:** Toolbar, Slide Overview, Keyboard Shortcuts Help, Presentation Mode, Start Presentation display selection, and Audience fullscreen |
-| **0.4** | Transitions, fragments, and animations | Planned exploration of progressive slide-content presentation |
-| **0.5** | Themes and advanced layouts | CSS-based themes and layout options |
-| **0.6** | CLI, local server, and offline HTML | `present` and `build` with portable execution |
+| **0.4** | Hierarchical Navigation & Fragments | [Approved design, iteration plan and acceptance criteria](design/v0.4.md) |
+| **0.5** | Transitions & Animations | Planned motion between slides and reveal states |
+| Later (formerly 0.5) | Themes and advanced layouts | CSS-based themes and layout options |
+| Later (formerly 0.6) | CLI, local server, and offline HTML | `present` and `build` with portable execution |
+
+The last two items retain this order. Revised numbering requires owner approval.
 
 Possible future ideas include extracting real speaker notes from Markdown, a timer, non-linear navigation, interactive slides, and optional Marp import. These are not requirements for v0.3.
 
@@ -225,9 +228,9 @@ Possible future ideas include extracting real speaker notes from Markdown, a tim
 
 ### Open questions
 
-1. **Speaker notes:** How can notes be represented without making standard Markdown depend on Glimt-specific directives?
-2. **Configuration:** Where and how should slide boundaries, themes, and future presentation settings be stored externally? TypeScript options exist; the file format is undecided.
-3. **`both`:** Is the combined strategy useful, or does it make authoring less predictable?
+1. **Speaker notes:** How should future Presenter UI use reserved comments?
+2. **Configuration:** Where should future theme and layout settings live?
+3. **Document boundaries:** See [v0.4 open questions](design/v0.4.md#open-questions) for edge cases after retiring alternative strategies.
 4. **Markdown context:** How should reference definitions and other document-wide constructs work across slides?
 5. **Parser/renderer consistency:** How can the two `markdown-it` instances avoid acquiring different plugins or rules?
 6. **Layout:** The current layout is 16:9; automatic fitting for overflowing slides, responsive formats, and accessibility need separate evaluation.
@@ -236,8 +239,8 @@ Possible future ideas include extracting real speaker notes from Markdown, a tim
 9. **Open source:** License, publication, package identity, and contribution model are not settled.
 10. **Dynamic session ID:** Should hardcoded `DEV_SESSION_ID` be replaced with a UUID for production readiness?
 11. **File loading:** A CLI-first workflow (`glimt present slides.md`) is the primary direction. A graphical file picker is a possible future option, not a requirement.
-12. **Fragment representation:** No representation or Markdown authoring syntax has been selected for v0.4.
-13. **Navigation state:** It is undecided whether active-fragment state belongs in `PresentationRuntime` and the synchronization protocol or elsewhere.
+
+The [v0.4 architecture decisions](design/v0.4.md#architecture-decisions) cover external fragment definitions and Presenter authority over synchronized navigation.
 
 ### Technical debt
 
@@ -259,6 +262,7 @@ docs/project-foundation.md      Vision, decisions, status, and roadmap
 docs/getting-started.md         Local development and demo workflow
 docs/markdown.md                Slide-boundary strategies and Markdown semantics
 docs/architecture.md            Current components and responsibilities
+docs/design/v0.4.md             Approved design, iteration plan and acceptance criteria
 ```
 
 Update relevant documentation alongside significant code changes. Describe current functionality concretely and keep it separate from plans. Follow the [Smedje Development Guide](https://github.com/smedje-online/development-practices/blob/main/DEVELOPMENT-GUIDE.md) for shared development and review practices; no separate formal ADR process is required by this project document.
@@ -278,10 +282,7 @@ Update relevant documentation alongside significant code changes. Describe curre
 
 ## 12. Next actions
 
-1. **DP-01 adoption:** Prepare the repository changes and review package for independent review; implementation completion is not approval or acceptance.
-2. **v0.4 — Transitions, fragments, and animations:** Before implementation, agree on scope, fragment representation, navigation-state ownership, and acceptance criteria.
-3. **v0.5 — Themes and advanced layouts:** Explore CSS-based themes and possible consolidation of slide styling.
-4. **v0.6 — CLI, local server, and offline HTML:** Consider `glimt present` and `glimt build` with portable execution.
+See [project status](../STATUS.md) for DP-01 and 0.4A acceptance and the [approved delivery plan](design/v0.4.md#delivery-plan) for 0.4B planning and later dependencies.
 
 ---
 

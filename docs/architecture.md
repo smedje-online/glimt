@@ -1,5 +1,7 @@
 # Architecture
 
+This page describes v0.3.0 and its history. For planned changes to the document model, runtime and two-window data flow, see the [v0.4 architecture decisions](design/v0.4.md#architecture-decisions). Historical future-work notes do not authorize changes such as enabling raw HTML.
+
 The prototype has a small pipeline: `main.ts` loads one Markdown source, the document layer splits it into slides, the renderer converts each slide to HTML, and the audience view connects the rendered elements to presentation state. Synchronization between Presenter and Audience tabs is handled by the sync layer (`sync.ts`) using the `BroadcastChannel` transport.
 
 ```mermaid
@@ -25,7 +27,7 @@ flowchart LR
 
 ## Components
 
-- **Document Layer (`document.ts`)** — Uses `markdown-it` block tokens to identify top-level slide boundaries. `parseDocument` returns slide objects containing an index and the Markdown source for that slide. It does not render slides or manipulate the page DOM.
+- **Document Layer (`document.ts`)** — Uses `markdown-it` block tokens to identify top-level slide boundaries. `parseDocument` returns an index, original slide `markdown` and comment-filtered `renderedMarkdown` for rendering. It does not render slides or manipulate the page DOM.
 - **Markdown renderer adapter (`renderer.ts`)** — `MarkdownItRenderer` converts a slide's Markdown into HTML using `markdown-it`. HTML input is disabled; linkification is enabled. It is separate from the slide-boundary and navigation logic.
 - **Presentation Runtime (`runtime.ts`)** — Stores the current slide index and slide count, bounds-checks navigation, and notifies subscribers when the active index changes. Manages temporary slide visibility: `hideSlide()`, `showSlide()`, `showAllSlides()`, `isSlideHidden()`, and `hiddenIndices` getter. At least one slide must always remain visible — attempting to hide the last visible slide is rejected. Navigation (`next()`, `previous()`, `goTo()`) skips hidden slides directionally; if no visible slide exists in the requested direction, the active position remains unchanged. `canGoNext()` and `canGoPrevious()` query whether a visible slide exists in the given direction. `applyState()` atomically applies visibility and active index in one operation, allowing the active index to be set to a hidden slide (required for Audience View blackout). Subscribes to visibility changes via `subscribeVisibility()`. Does not parse Markdown or access the DOM.
 - **Synchronization Protocol (`protocol.ts`)** — Defines message types, type guards, and payload interfaces for synchronization between Presenter and Audience Views without depending on browser or DOM APIs.

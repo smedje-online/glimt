@@ -19,8 +19,8 @@ Glimt is **independent of Marp Core**. Marp inspired the project, but its former
 ## Product baseline and scope
 
 - The completed product baseline is **v0.3.0**, a functional experimental prototype, not a claim of public release.
-- The next planned product milestone is **v0.4**, covering transitions, fragments, and animations. Its design decisions and acceptance criteria are not yet settled.
-- See [`STATUS.md`](STATUS.md) for the current adoption iteration, relevant limitations, open decisions, and next action.
+- For **v0.4 — Hierarchical Navigation & Fragments**, use the [approved design, iteration plan and acceptance criteria](docs/design/v0.4.md). Transitions & Animations follow in v0.5.
+- See [project status](STATUS.md) for approval gates, limitations and next action. The component notes below describe v0.3.0.
 - Do not turn roadmap ideas into present-day defects or broaden a task without a concrete requirement.
 
 ## Project-specific architecture and constraints

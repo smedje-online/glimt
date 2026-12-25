@@ -4,6 +4,7 @@ This changelog records completed project milestones and unreleased repository ch
 
 ## Unreleased
 
+- Record [Product Owner acceptance of DP-01 and 0.4A](STATUS.md) on 25 December 2026, including the [v0.4 design baseline, iteration plan and acceptance criteria](docs/design/v0.4.md). Product behavior is unchanged.
 - Adopt Smedje development practices and add a resumable project status and independent-review handoff for DP-01.
 
 ## v0.3.0 — Completed milestone

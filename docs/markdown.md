@@ -1,5 +1,7 @@
 # Markdown and slide boundaries
 
+This guide covers v0.3.0. The [v0.4 design](design/v0.4.md#document) retires configurable splitting and uses headings for hierarchy. Its [optional YAML definitions](design/v0.4.md#definitions) are planned work.
+
 Glimt uses ordinary Markdown as presentation content and `markdown-it` to parse its block structure. There is no required front matter or Glimt-specific Markdown syntax. The document parser identifies slide boundaries from top-level Markdown tokens, then keeps the Markdown for each slide for rendering.
 
 ## Strategies
@@ -21,7 +23,7 @@ parseDocument(markdown, {
 })
 ```
 
-`headingLevel` can be `1` through `6`. When `heading` or `both` is selected and no level is supplied, it defaults to H2. It is ignored with `separator`. These options are currently passed in TypeScript (`src/main.ts`); external configuration files are not supported. The parser default is `separator`, but the prototype's `main.ts` explicitly selects `both` with H2 headings.
+`headingLevel` can be `1` through `6`. When `heading` or `both` is selected and no level is supplied, it defaults to H2. It is ignored with `separator`. These options are currently passed in TypeScript (`src/main.ts`); external configuration files are not supported. The prototype explicitly selects `separator`, matching the parser default.
 
 ### `separator`
 

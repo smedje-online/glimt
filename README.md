@@ -38,15 +38,15 @@ Glimt uses TypeScript, Vite, `markdown-it` for Markdown parsing and rendering, V
 
 Glimt is developed through small, testable milestones. Planned work includes:
 
-- **v0.4** — Transitions, fragments, and animation behavior
-- **v0.5** — Themes and advanced layouts
-- **v0.6** — CLI, local server, and offline HTML distribution
+- **v0.4** — [Hierarchical Navigation & Fragments](docs/design/v0.4.md)
+- **v0.5** — Transitions & Animations
+- Later, in order: Themes and advanced layouts (formerly v0.5), then CLI, local server, and offline HTML distribution (formerly v0.6). Revised numbers await owner approval.
 
 These are directions, not release commitments.
 
 ## Project status
 
-Glimt v0.3.0 is a functional experimental prototype with Presenter View, Audience View synchronization, and slide management. This milestone does not claim a public release or production readiness. See [project status](STATUS.md) for the current adoption iteration and open decisions.
+Glimt v0.3.0 is a functional experimental prototype with Presenter View, Audience View synchronization, and slide management. This milestone does not claim a public release or production readiness. See [project status](STATUS.md) for DP-01 and 0.4A acceptance, 0.4B planning and open decisions.
 
 ## Browser Compatibility
 
