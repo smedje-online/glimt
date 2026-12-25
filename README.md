@@ -46,7 +46,7 @@ These are directions, not release commitments.
 
 ## Project status
 
-Glimt v0.3.0 is a functional experimental prototype with Presenter View, Audience View synchronization, and slide management. This milestone does not claim a public release or production readiness. See [project status](STATUS.md) for DP-01 and 0.4A acceptance, 0.4B planning and open decisions.
+Glimt v0.3.0 is a functional experimental prototype with Presenter View, Audience View synchronization, and slide management. This milestone does not claim a public release or production readiness. See [project status](STATUS.md) for DP-01, 0.4A and 0.4B-DESIGN acceptance, next activities and open decisions.
 
 ## Browser Compatibility
 

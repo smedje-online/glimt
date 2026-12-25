@@ -1,6 +1,6 @@
 # Glimt — Project Foundation and Working Instructions
 
-**Revision:** 25 December 2026 — DP-01 and 0.4A acceptance
+**Revision:** 25 December 2026 — 0.4B-DESIGN accepted
 **Status:** Functional prototype with Presenter View and Audience View synchronization; no public release
 **Project:** Glimt
 **Working tagline:** *Present freely.*
@@ -206,7 +206,7 @@ Milestones indicate direction, not release commitments.
 | **0.1** | Markdown parsing, rendering, and runtime | **Functionally achieved:** Markdown → slides → HTML → navigation; tests and documentation |
 | **0.2** | Presenter View and synchronization | **Functionally achieved:** Presenter View, Audience View, `BroadcastChannel` synchronization, slide visibility, blackout, and overflow detection |
 | **0.3** | Presenter toolbar, slide overview, and presentation controls | **Functionally achieved:** Toolbar, Slide Overview, Keyboard Shortcuts Help, Presentation Mode, Start Presentation display selection, and Audience fullscreen |
-| **0.4** | Hierarchical Navigation & Fragments | [Approved design, iteration plan and acceptance criteria](design/v0.4.md) |
+| **0.4** | Hierarchical Navigation & Fragments | [Revised design baseline, delivery plan and acceptance criteria](design/v0.4.md) approved in 0.4B-DESIGN |
 | **0.5** | Transitions & Animations | Planned motion between slides and reveal states |
 | Later (formerly 0.5) | Themes and advanced layouts | CSS-based themes and layout options |
 | Later (formerly 0.6) | CLI, local server, and offline HTML | `present` and `build` with portable execution |
@@ -230,7 +230,7 @@ Possible future ideas include extracting real speaker notes from Markdown, a tim
 
 1. **Speaker notes:** How should future Presenter UI use reserved comments?
 2. **Configuration:** Where should future theme and layout settings live?
-3. **Document boundaries:** See [v0.4 open questions](design/v0.4.md#open-questions) for edge cases after retiring alternative strategies.
+3. **Document interpretation:** The [revision](design/v0.4.md#document) specifies separator and blank-slide behavior. See [remaining questions](design/v0.4.md#open-questions) by iteration.
 4. **Markdown context:** How should reference definitions and other document-wide constructs work across slides?
 5. **Parser/renderer consistency:** How can the two `markdown-it` instances avoid acquiring different plugins or rules?
 6. **Layout:** The current layout is 16:9; automatic fitting for overflowing slides, responsive formats, and accessibility need separate evaluation.
@@ -262,7 +262,7 @@ docs/project-foundation.md      Vision, decisions, status, and roadmap
 docs/getting-started.md         Local development and demo workflow
 docs/markdown.md                Slide-boundary strategies and Markdown semantics
 docs/architecture.md            Current components and responsibilities
-docs/design/v0.4.md             Approved design, iteration plan and acceptance criteria
+docs/design/v0.4.md             Target design, iteration plan and acceptance criteria
 ```
 
 Update relevant documentation alongside significant code changes. Describe current functionality concretely and keep it separate from plans. Follow the [Smedje Development Guide](https://github.com/smedje-online/development-practices/blob/main/DEVELOPMENT-GUIDE.md) for shared development and review practices; no separate formal ADR process is required by this project document.
@@ -282,7 +282,7 @@ Update relevant documentation alongside significant code changes. Describe curre
 
 ## 12. Next actions
 
-See [project status](../STATUS.md) for DP-01 and 0.4A acceptance and the [approved delivery plan](design/v0.4.md#delivery-plan) for 0.4B planning and later dependencies.
+See [project status](../STATUS.md) for DP-01, 0.4A and 0.4B-DESIGN acceptance and the [approved delivery plan](design/v0.4.md#delivery-plan) for 0.4B and later dependencies.
 
 ---
 
