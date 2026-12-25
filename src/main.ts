@@ -8,7 +8,7 @@ import { PresenterSync, AudienceSync } from './sync'
 import { PresentationModeCoordinator } from './presentation-mode'
 import { OverflowChecker } from './overflow'
 import { detectRole } from './role-detection'
-import markdown from './demos/introducing-glimt-colleagues.md?raw'
+import markdown from './demos/introducing-glimt.md?raw'
 import './style.css'
 import './presenter-view.css'
 
