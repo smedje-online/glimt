@@ -4,7 +4,7 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {PresentationRuntime} from './runtime'
 import {PresentationModeCoordinator} from './presentation-mode'
-import type {Slide} from './document'
+import type {PublicSlide} from './document'
 import type {SlideRenderer} from './renderer'
 import {AudienceSync, PresenterSync} from './sync'
 import {type BroadcastChannelLike, type BroadcastChannelProvider} from './transport'

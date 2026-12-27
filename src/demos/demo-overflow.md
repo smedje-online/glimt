@@ -8,4 +8,6 @@
 
 **Spørgsmålet fra SOC'et:** Hvad gør vi med oplysningerne, når programmet er lukket?
 
-<!-- Underviser-note: Teaser for session 10 ifølge den planlagte progression: grundlæggende databaser, enkle SQL-operationer og forbindelsen til Python. Ingen SQL-demonstration nødvendig her. -->
+~~~notes
+Underviser-note: Teaser for session 10 ifølge den planlagte progression: grundlæggende databaser, enkle SQL-operationer og forbindelsen til Python. Ingen SQL-demonstration nødvendig her.
+~~~

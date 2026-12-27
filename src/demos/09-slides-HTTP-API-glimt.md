@@ -6,7 +6,9 @@ Fra lokale JSON-data til eksterne webservices
 
 **SOC-case · Junioranalytiker, del 2**
 
-<!-- Underviser-note: Del 1 af dagen, 08:30–09:30. Teori og fælles dialog. Demonstration og live coding følger i del 2–5. -->
+~~~notes
+Underviser-note: Del 1 af dagen, 08:30–09:30. Teori og fælles dialog. Demonstration og live coding følger i del 2–5.
+~~~
 
 ---
 
@@ -20,7 +22,9 @@ Fra lokale JSON-data til eksterne webservices
 | 4 | Videreudvikling af SOC IP Lookup med brugerinput og databehandling |
 | 5 | Simpel fejlhåndtering, test og fælles opsamling |
 
-<!-- Underviser-note: Formålet er overblik, ikke at kunne kode en API-klient efter denne time. -->
+~~~notes
+Underviser-note: Formålet er overblik, ikke at kunne kode en API-klient efter denne time.
+~~~
 
 ---
 
@@ -38,7 +42,9 @@ Fra lokale JSON-data til eksterne webservices
 - Objekter i JSON ligner **Python dictionaries**.
 - Data har **keys** og **values**.
 
-<!-- Underviser-note: Spørg: Hvad betyder ip, event og attempts? IP-adressen er en dokumentationsadresse, ikke en konkret hændelse. Få dem til at identificere keys og values. -->
+~~~notes
+Underviser-note: Spørg: Hvad betyder ip, event og attempts? IP-adressen er en dokumentationsadresse, ikke en konkret hændelse. Få dem til at identificere keys og values.
+~~~
 
 ---
 
@@ -57,7 +63,9 @@ print(log_event["attempts"])
 
 **Spørgsmål:** Hvad kommer der på skærmen?
 
-<!-- Underviser-note: Repetition uden loganalyse. Lad først de studerende svare mundtligt, og gennemgå derefter udtrykkene. -->
+~~~notes
+Underviser-note: Repetition uden loganalyse. Lad først de studerende svare mundtligt, og gennemgå derefter udtrykkene.
+~~~
 
 ---
 
@@ -68,7 +76,9 @@ Vi kan ikke altid nøjes med at læse en lokal fil.
 
 **Vores program må spørge et andet system.**
 
-<!-- Underviser-note: Bro mellem session 8 og 9. Giv et hverdagsbillede: browseren kontakter en webserver. -->
+~~~notes
+Underviser-note: Bro mellem session 8 og 9. Giv et hverdagsbillede: browseren kontakter en webserver.
+~~~
 
 ---
 
@@ -84,7 +94,9 @@ I dag skal vi forstå, hvordan et program kan:
 
 **Vi bygger et lille læringsværktøj – ikke et færdigt SOC-system.**
 
-<!-- Underviser-note: IP-oplysninger kan give kontekst, men ikke i sig selv afgøre, om aktivitet er ondsindet. Undgå analysekravene fra session 8. -->
+~~~notes
+Underviser-note: IP-oplysninger kan give kontekst, men ikke i sig selv afgøre, om aktivitet er ondsindet. Undgå analysekravene fra session 8.
+~~~
 
 ---
 
@@ -99,7 +111,9 @@ I dag skal vi forstå, hvordan et program kan:
 
 **HTTPS** = HTTP beskyttet med TLS.
 
-<!-- Underviser-note: Hold dig til overblikket. Ingen gennemgang af TCP, TLS-handshake eller HTTP-versioner. -->
+~~~notes
+Underviser-note: Hold dig til overblikket. Ingen gennemgang af TCP, TLS-handshake eller HTTP-versioner.
+~~~
 
 ---
 
@@ -115,7 +129,9 @@ Et API er en **grænseflade**, som software kan benytte til at få adgang til da
 
 **HTTP er protokollen. API'et beskriver adgangen til tjenesten.**
 
-<!-- Underviser-note: Spørg: Hvad er forskellen på en kommunikationsprotokol og en grænseflade? Der er API'er, som ikke benytter HTTP. -->
+~~~notes
+Underviser-note: Spørg: Hvad er forskellen på en kommunikationsprotokol og en grænseflade? Der er API'er, som ikke benytter HTTP.
+~~~
 
 ---
 
@@ -133,7 +149,9 @@ Et API er en **grænseflade**, som software kan benytte til at få adgang til da
 
 Vi spørger – serveren svarer.
 
-<!-- Underviser-note: Tegn eventuelt de to kasser på tavlen. Requesten indeholder en metode og en sti; svaret kan indeholde status og data. GET-stien er illustrativ for vores case. -->
+~~~notes
+Underviser-note: Tegn eventuelt de to kasser på tavlen. Requesten indeholder en metode og en sti; svaret kan indeholde status og data. GET-stien er illustrativ for vores case.
+~~~
 
 ---
 
@@ -149,7 +167,9 @@ I dag bruger vi kun metoden **GET**: Hent oplysninger.
 
 Andre metoder findes, men dem gemmer vi til senere.
 
-<!-- Underviser-note: Du kan nævne POST, PUT og DELETE med én sætning, men de er ikke dagens pensum i praksis. -->
+~~~notes
+Underviser-note: Du kan nævne POST, PUT og DELETE med én sætning, men de er ikke dagens pensum i praksis.
+~~~
 
 ---
 
@@ -168,7 +188,9 @@ Content-Type: application/json
 
 *Eksemplet er forenklet og illustrativt.*
 
-<!-- Underviser-note: Det er ikke et faktisk opsnappet HTTP-response. Fokusér på statuskode, Content-Type og body. -->
+~~~notes
+Underviser-note: Det er ikke et faktisk opsnappet HTTP-response. Fokusér på statuskode, Content-Type og body.
+~~~
 
 ---
 
@@ -183,7 +205,9 @@ Content-Type: application/json
 
 **Pointen:** Vi skal ikke bare gå ud fra, at et request lykkes.
 
-<!-- Underviser-note: Koderne behøver ikke læres udenad. Bemærk at et API også kan signalere fejl i JSON-body selv ved HTTP 200. -->
+~~~notes
+Underviser-note: Koderne behøver ikke læres udenad. Bemærk at et API også kan signalere fejl i JSON-body selv ved HTTP 200.
+~~~
 
 ---
 
@@ -203,7 +227,9 @@ Et web-API kan eksempelvis svare med:
 
 *Illustrativt eksempel – feltnavne varierer mellem API'er.*
 
-<!-- Underviser-note: Spørg efter land, IP og organisation. Forklar at et rigtigt API kan returnere mange flere felter. -->
+~~~notes
+Underviser-note: Spørg efter land, IP og organisation. Forklar at et rigtigt API kan returnere mange flere felter.
+~~~
 
 ---
 
@@ -223,7 +249,9 @@ print(data["country"])
 
 **`json.loads()`** omsætter JSON-tekst til Python-data.
 
-<!-- Underviser-note: Husk: json.loads modtager en streng. JSON-objektet bliver her et dictionary. Undlad at introducere fuld parsing af komplicerede nested strukturer. -->
+~~~notes
+Underviser-note: Husk: json.loads modtager en streng. JSON-objektet bliver her et dictionary. Undlad at introducere fuld parsing af komplicerede nested strukturer.
+~~~
 
 ---
 
@@ -238,7 +266,9 @@ print(data["country"])
 
 **Det sidste trin kender vi allerede fra session 8.**
 
-<!-- Underviser-note: Dagens vigtigste sammenhæng. Stil spørgsmål: Hvilket trin er nyt i forhold til tidligere? -->
+~~~notes
+Underviser-note: Dagens vigtigste sammenhæng. Stil spørgsmål: Hvilket trin er nyt i forhold til tidligere?
+~~~
 
 ---
 
@@ -258,7 +288,9 @@ print(response.text)
 - `status_code` fortæller, hvordan den gik.
 - `text` viser svarets indhold som tekst.
 
-<!-- Underviser-note: Kun appetitvækker – gennemgå og kør koden i del 3. requests er et tredjepartsbibliotek og skal være installeret. Kontrollér tjenestens aktuelle betingelser og svar inden undervisningen. -->
+~~~notes
+Underviser-note: Kun appetitvækker – gennemgå og kør koden i del 3. requests er et tredjepartsbibliotek og skal være installeret. Kontrollér tjenestens aktuelle betingelser og svar inden undervisningen.
+~~~
 
 ---
 
@@ -273,7 +305,9 @@ Vi vil bygge et enkelt **IP-opslagsprogram**, der kan:
 
 **Ekstra senere:** Brugerinput og simpel fejlhåndtering.
 
-<!-- Underviser-note: Understreg at logfil-parsing, mange IP'er, autentificering og avanceret trusselsvurdering ikke er obligatoriske i dag. -->
+~~~notes
+Underviser-note: Understreg at logfil-parsing, mange IP'er, autentificering og avanceret trusselsvurdering ikke er obligatoriske i dag.
+~~~
 
 ---
 
@@ -287,7 +321,9 @@ Vi vil bygge et enkelt **IP-opslagsprogram**, der kan:
 
 **Efter pausen prøver vi det i praksis.**
 
-<!-- Underviser-note: Afrund og spørg om der er ét begreb, de gerne vil have gentaget. Pause 09:30–09:45. -->
+~~~notes
+Underviser-note: Afrund og spørg om der er ét begreb, de gerne vil have gentaget. Pause 09:30–09:45.
+~~~
 
 ---
 
@@ -313,8 +349,10 @@ Vi vil bygge et enkelt **IP-opslagsprogram**, der kan:
 3. Hvordan finder vi oplysninger i et JSON-response?
 4. Hvad er forskellen på HTTP-status `200` og API'ets `success`-felt?
 
-<!-- Underviser-note: Lad de studerende forklare med udgangspunkt
-i det, de netop har afprøvet i Bruno. -->
+~~~notes
+Underviser-note: Lad de studerende forklare med udgangspunkt
+i det, de netop har afprøvet i Bruno.
+~~~
 
 ---
 
@@ -340,8 +378,10 @@ i det, de netop har afprøvet i Bruno. -->
 3. Hvad sker der, når vi kalder `response.json()`?
 4. Hvordan får vi fat i en bestemt værdi i de returnerede data?
 
-<!-- Underviser-note: Vis eventuelt Python-programmet på skærmen,
-og lad de studerende forklare de enkelte linjer. -->
+~~~notes
+Underviser-note: Vis eventuelt Python-programmet på skærmen,
+og lad de studerende forklare de enkelte linjer.
+~~~
 
 ---
 
@@ -367,8 +407,10 @@ og lad de studerende forklare de enkelte linjer. -->
 3. Hvorfor udskriver vi kun udvalgte oplysninger?
 4. Hvad sker der, hvis vi indtaster en privat IP-adresse?
 
-<!-- Underviser-note: Det sidste spørgsmål leder direkte
-videre til fejlhåndtering i blok 5. -->
+~~~notes
+Underviser-note: Det sidste spørgsmål leder direkte
+videre til fejlhåndtering i blok 5.
+~~~
 
 ---
 
@@ -392,7 +434,9 @@ videre til fejlhåndtering i blok 5. -->
 
 **HTTP → API → JSON → Python → brugbare oplysninger**
 
-<!-- Underviser-note: Brug sliden til at samle hele dagen. Lad gerne de studerende forklare kæden med egne ord, før du uddyber. -->
+~~~notes
+Underviser-note: Brug sliden til at samle hele dagen. Lad gerne de studerende forklare kæden med egne ord, før du uddyber.
+~~~
 
 ---
 
@@ -406,7 +450,9 @@ videre til fejlhåndtering i blok 5. -->
 
 **Én gennemgående opgave:** SOC IP Lookup.
 
-<!-- Underviser-note: Peg på, at de ikke har lært fem separate værktøjer, men har udvidet samme løsning i små trin. Bed evt. om én konkret ting, de selv ændrede i programmet. -->
+~~~notes
+Underviser-note: Peg på, at de ikke har lært fem separate værktøjer, men har udvidet samme løsning i små trin. Bed evt. om én konkret ting, de selv ændrede i programmet.
+~~~
 
 ---
 
@@ -418,7 +464,9 @@ videre til fejlhåndtering i blok 5. -->
 
 **I praksis:** Kontroller data, før programmet anvender dem.
 
-<!-- Underviser-note: Vend tilbage til forskellen mellem HTTP-status og API'ets success-felt. Fremhæv, at IP-geolokation giver kontekst, ikke bevis for at en IP-adresse er ondsindet. -->
+~~~notes
+Underviser-note: Vend tilbage til forskellen mellem HTTP-status og API'ets success-felt. Fremhæv, at IP-geolokation giver kontekst, ikke bevis for at en IP-adresse er ondsindet.
+~~~
 
 ---
 
@@ -431,7 +479,9 @@ videre til fejlhåndtering i blok 5. -->
 
 **Målet er ikke flest mulige linjer kode – men at forstå det, der virker.**
 
-<!-- Underviser-note: Kort mundtlig exit-øvelse. Lad de studerende pege på de relevante linjer i deres eksisterende program. Det er helt fint, hvis enkelte stadig mangler fejlhåndteringen. -->
+~~~notes
+Underviser-note: Kort mundtlig exit-øvelse. Lad de studerende pege på de relevante linjer i deres eksisterende program. Det er helt fint, hvis enkelte stadig mangler fejlhåndteringen.
+~~~
 
 ---
 
@@ -446,4 +496,6 @@ videre til fejlhåndtering i blok 5. -->
 
 **Spørgsmålet fra SOC'et:** Hvad gør vi med oplysningerne, når programmet er lukket?
 
-<!-- Underviser-note: Teaser for session 10 ifølge den planlagte progression: grundlæggende databaser, enkle SQL-operationer og forbindelsen til Python. Ingen SQL-demonstration nødvendig her. -->
+~~~notes
+Underviser-note: Teaser for session 10 ifølge den planlagte progression: grundlæggende databaser, enkle SQL-operationer og forbindelsen til Python. Ingen SQL-demonstration nødvendig her.
+~~~

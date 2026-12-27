@@ -5,12 +5,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
     calculateProgress,
     formatSlideCounter,
-    nextSlideIndex,
     PresenterView
 } from './presenter-view'
 import { PresentationRuntime } from './runtime'
-import type { Slide } from './document'
+import type { PublicSlide } from './document'
 import type { SlideRenderer } from './renderer'
+import { OverflowResultStore } from './overflow'
 
 // ---------------------------------------------------------------------------
 // Progress calculation
@@ -69,28 +69,6 @@ describe('formatSlideCounter', () => {
     })
 })
 
-// ---------------------------------------------------------------------------
-// Next slide index
-// ---------------------------------------------------------------------------
-
-describe('nextSlideIndex', () => {
-    it('returns next index when not at end', () => {
-        expect(nextSlideIndex(0, 5)).toBe(1)
-        expect(nextSlideIndex(2, 5)).toBe(3)
-    })
-
-    it('returns -1 at the final slide', () => {
-        expect(nextSlideIndex(4, 5)).toBe(-1)
-    })
-
-    it('returns -1 for single-slide presentation', () => {
-        expect(nextSlideIndex(0, 1)).toBe(-1)
-    })
-
-    it('returns -1 for empty presentation', () => {
-        expect(nextSlideIndex(0, 0)).toBe(-1)
-    })
-})
 
 // ---------------------------------------------------------------------------
 // PresenterView scaling behavior
@@ -276,5 +254,66 @@ describe('PresenterView scaling', () => {
         expect(activeRafCallbacks.size).toBe(1)
 
         pv.dispose()
+    })
+
+    it('refreshes the Next preview warning with visibility-only destination changes', () => {
+        const hierarchicalSlides: Slide[] = [
+            { index: 0, rank: 1, depth: 0, parentIndex: null, reference: '1', markdown: '# Current', renderedMarkdown: '# Current' },
+            { index: 1, rank: 2, depth: 1, parentIndex: 0, reference: '1.1', markdown: '## Incomplete', renderedMarkdown: '## Incomplete' },
+            { index: 2, rank: 2, depth: 1, parentIndex: 0, reference: '1.2', markdown: '## Overflow', renderedMarkdown: '## Overflow' },
+            { index: 3, rank: 1, depth: 0, parentIndex: null, reference: '2', markdown: '# Fitting', renderedMarkdown: '# Fitting' }
+        ]
+        const hierarchicalRuntime = new PresentationRuntime(4, hierarchicalSlides.map(slide => ({
+            parentIndex: slide.parentIndex,
+            reference: slide.reference
+        })))
+        const store = new OverflowResultStore()
+        store.report(1, { hasOverflow: false, horizontalOverflow: 0, verticalOverflow: 0, incomplete: true })
+        store.report(2, { hasOverflow: true, horizontalOverflow: 0, verticalOverflow: 300, direction: 'vertical' })
+        store.report(3, { hasOverflow: false, horizontalOverflow: 0, verticalOverflow: 0 })
+
+        const pv = new PresenterView(container, hierarchicalRuntime, hierarchicalSlides, renderer, store, () => {}, () => {})
+        const nextPreview = container.querySelector<HTMLElement>('.pv-next-preview')!
+
+        expect(nextPreview.textContent).toContain('Could not check')
+
+        hierarchicalRuntime.hideSlide(1)
+        expect(hierarchicalRuntime.activeIndex).toBe(0)
+        expect(nextPreview.textContent).toContain('Overflow')
+        expect(nextPreview.querySelector('.pv-overflow-warning')).not.toBeNull()
+        expect(nextPreview.querySelector('.pv-overflow-warning')!.textContent).toContain('Overflow')
+
+        hierarchicalRuntime.showSlide(1)
+        expect(nextPreview.querySelector('.pv-overflow-warning')).not.toBeNull()
+        expect(nextPreview.querySelector('.pv-overflow-warning')!.textContent).toContain('Could not check')
+
+        hierarchicalRuntime.hideSlide(0)
+        expect(nextPreview.textContent).toContain('Fitting')
+        expect(nextPreview.querySelector('.pv-overflow-warning')).toBeNull()
+
+        hierarchicalRuntime.showSlide(0)
+        expect(nextPreview.querySelector('.pv-overflow-warning')).not.toBeNull()
+        expect(nextPreview.querySelector('.pv-overflow-warning')!.textContent).toContain('Could not check')
+
+        hierarchicalRuntime.hideSlide(1)
+        expect(nextPreview.textContent).toContain('Overflow')
+        expect(nextPreview.querySelector('.pv-overflow-warning')!.textContent).toContain('Overflow')
+
+        hierarchicalRuntime.hideSlide(0)
+        expect(nextPreview.textContent).toContain('Fitting')
+        expect(nextPreview.querySelector('.pv-overflow-warning')).toBeNull()
+
+        hierarchicalRuntime.showSlide(0)
+        expect(nextPreview.textContent).toContain('Overflow')
+        expect(nextPreview.querySelector('.pv-overflow-warning')!.textContent).toContain('Overflow')
+
+        hierarchicalRuntime.hideSlide(0)
+        hierarchicalRuntime.hideSlide(3)
+        expect(nextPreview.textContent).toContain('End of Presentation')
+        expect(nextPreview.querySelector('.pv-overflow-warning')).toBeNull()
+        expect(hierarchicalRuntime.activeIndex).toBe(0)
+
+        pv.dispose()
+        store.dispose()
     })
 })

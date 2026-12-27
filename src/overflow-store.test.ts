@@ -13,7 +13,7 @@ import {
     PresenterView
 } from './presenter-view'
 import { PresentationRuntime } from './runtime'
-import type { Slide } from './document'
+import type { PublicSlide } from './document'
 import type { SlideRenderer } from './renderer'
 
 // ---------------------------------------------------------------------------
@@ -619,6 +619,37 @@ describe('PresenterView overflow warnings', () => {
         expect(presenterView.querySelectorAll('.pv-current-preview .pv-overflow-warning').length).toBe(1)
         // Next slide panel shows "End of Presentation" — no warning
         expect(presenterView.querySelectorAll('.pv-next-preview .pv-overflow-warning').length).toBe(0)
+
+        pv.dispose()
+    })
+
+    it('shows incomplete current and next badges, then clears the badge without a next destination', () => {
+        store.report(1, {
+            hasOverflow: false,
+            horizontalOverflow: 0,
+            verticalOverflow: 0,
+            incomplete: true,
+        })
+
+        const pv = new PresenterView(container, runtime, slides, renderer, store, () => {}, () => {})
+        flushRaf()
+
+        const presenterView = container.querySelector<HTMLElement>('#presenter-view')!
+        let nextWarning = presenterView.querySelector<HTMLElement>('.pv-next-preview .pv-overflow-warning')
+        expect(nextWarning).not.toBeNull()
+        expect(nextWarning?.classList.contains('pv-overflow-incomplete')).toBe(true)
+        expect(nextWarning?.getAttribute('aria-label')).toBe('Slide overflow could not be checked')
+
+        runtime.goTo(1)
+        flushRaf()
+        const currentWarning = presenterView.querySelector<HTMLElement>('.pv-current-preview .pv-overflow-warning')
+        expect(currentWarning?.classList.contains('pv-overflow-incomplete')).toBe(true)
+
+        runtime.goTo(2)
+        flushRaf()
+        nextWarning = presenterView.querySelector<HTMLElement>('.pv-next-preview .pv-overflow-warning')
+        expect(nextWarning).toBeNull()
+        expect(presenterView.querySelector('.pv-next-preview .pv-end-placeholder')?.textContent).toBe('End of Presentation')
 
         pv.dispose()
     })

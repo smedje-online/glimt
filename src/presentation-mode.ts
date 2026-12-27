@@ -20,8 +20,8 @@
  */
 
 import { PresentationRuntime } from './runtime'
-import type { Slide } from './document'
-import type { SlideRenderer } from './renderer'
+import type { PublicSlide } from './document'
+import { renderPublicSlide, type SlideRenderer } from './renderer'
 import { PresenterView } from './presenter-view'
 import { AudienceView } from './audience-view'
 import { AudienceWindowOpener } from './audience-window-opener'
@@ -42,7 +42,7 @@ export type DisplayMode = 'presenter' | 'presentation'
 export class PresentationModeCoordinator {
     private readonly container: HTMLElement
     private readonly runtime: PresentationRuntime
-    private readonly slides: Slide[]
+    private readonly slides: PublicSlide[]
     private readonly renderer: SlideRenderer
     private readonly slidesHtml: string
 
@@ -63,7 +63,7 @@ export class PresentationModeCoordinator {
     constructor(
         container: HTMLElement,
         runtime: PresentationRuntime,
-        slides: Slide[],
+        slides: PublicSlide[],
         renderer: SlideRenderer,
         slidesHtml: string
     ) {
@@ -164,7 +164,7 @@ export class PresentationModeCoordinator {
         if (this.disposed || !this.overflowChecker) return
 
         const slidesToCheck = this.slides.map(slide => ({
-            html: this.renderer.render(slide.renderedMarkdown),
+            html: renderPublicSlide(this.renderer, slide),
             index: slide.index
         }))
         await this.overflowChecker.checkSlides(slidesToCheck)
@@ -411,6 +411,18 @@ export class PresentationModeCoordinator {
                 if (tagName === 'input' || tagName === 'textarea' || target.isContentEditable) {
                     return
                 }
+                const interactive = target.closest('button, a, select, [role="button"]')
+                if (interactive) {
+                    const tagName = interactive.tagName.toLowerCase()
+                    const nativeActivation = (tagName === 'button' || interactive.getAttribute('role') === 'button')
+                        ? event.key === 'Enter' || event.key === ' '
+                        : tagName === 'a'
+                            ? event.key === 'Enter'
+                            : tagName === 'select'
+                                ? [' ', 'ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)
+                                : false
+                    if (nativeActivation) return
+                }
             }
 
             // If any overlay/dialog is open, let it handle keyboard input.
@@ -453,13 +465,19 @@ export class PresentationModeCoordinator {
                 break
 
             case 'navigate-first':
-                // Find the first visible slide, skipping hidden slides at the beginning
-                this.navigateFirstVisible()
+                this.runtime.goToFirstSection()
                 break
 
             case 'navigate-last':
-                // Find the last visible slide, skipping hidden slides at the end
-                this.navigateLastVisible()
+                this.runtime.goToLastSection()
+                break
+
+            case 'navigate-next-section':
+                this.runtime.nextSection()
+                break
+
+            case 'navigate-previous-section':
+                this.runtime.previousSection()
                 break
 
             case 'toggle-mode':
@@ -488,29 +506,6 @@ export class PresentationModeCoordinator {
         }
     }
 
-    /**
-     * Navigate to the first visible slide, skipping hidden slides at the beginning.
-     */
-    private navigateFirstVisible(): void {
-        for (let i = 0; i < this.runtime.totalSlides; i++) {
-            if (!this.runtime.isSlideHidden(i)) {
-                this.runtime.goTo(i)
-                return
-            }
-        }
-    }
-
-    /**
-     * Navigate to the last visible slide, skipping hidden slides at the end.
-     */
-    private navigateLastVisible(): void {
-        for (let i = this.runtime.totalSlides - 1; i >= 0; i--) {
-            if (!this.runtime.isSlideHidden(i)) {
-                this.runtime.goTo(i)
-                return
-            }
-        }
-    }
 
     private detachKeyboardListener(): void {
         if (this.keydownHandler) {

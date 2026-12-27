@@ -55,6 +55,21 @@ describe('SHORTCUT_REGISTRY', () => {
     expect(nav.length).toBeGreaterThan(0)
   })
 
+  it('registers section navigation and root Home/End actions for both Presenter modes', () => {
+    expect(findShortcutByActionId('navigate-next-section')).toMatchObject({
+      keys: ['ArrowDown'], label: 'Next section', category: 'Navigation', context: 'both'
+    })
+    expect(findShortcutByActionId('navigate-previous-section')).toMatchObject({
+      keys: ['ArrowUp'], label: 'Previous section', category: 'Navigation', context: 'both'
+    })
+    expect(findShortcutByActionId('navigate-first')).toMatchObject({
+      keys: ['Home'], label: 'First section', context: 'both'
+    })
+    expect(findShortcutByActionId('navigate-last')).toMatchObject({
+      keys: ['End'], label: 'Last section', context: 'both'
+    })
+  })
+
   it('contains Mode category shortcuts', () => {
     const mode = SHORTCUT_REGISTRY.filter(s => s.category === 'Mode')
     expect(mode.length).toBeGreaterThan(0)

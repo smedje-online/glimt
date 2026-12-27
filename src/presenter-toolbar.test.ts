@@ -455,20 +455,24 @@ describe('PresenterToolbar visibility-aware button states', () => {
         toolbar.dispose()
     })
 
-    it('disables both buttons when current slide is the only visible slide', () => {
+    it('disables navigation when no visible destination remains, including all-hidden state', () => {
         runtime.goTo(2)
         const toolbar = new PresenterToolbar(container, runtime)
 
         const prevBtn = container.querySelector<HTMLButtonElement>('#pv-toolbar-prev')!
         const nextBtn = container.querySelector<HTMLButtonElement>('#pv-toolbar-next')!
 
-        // Hide all other slides
+        // Hide the slides before and after the current slide.
         runtime.hideSlide(0)
         runtime.hideSlide(1)
-        // Cannot hide slide 2 — it's the last visible slide
         runtime.hideSlide(3)
         runtime.hideSlide(4)
 
+        expect(prevBtn.disabled).toBe(true)
+        expect(nextBtn.disabled).toBe(true)
+
+        expect(runtime.hideSlide(2)).toBe(true)
+        expect(runtime.activeIndex).toBe(2)
         expect(prevBtn.disabled).toBe(true)
         expect(nextBtn.disabled).toBe(true)
 
@@ -578,7 +582,7 @@ describe('PresenterToolbar visibility toggle button', () => {
         toolbar.dispose()
     })
 
-    it('disables button when current slide is the last visible slide', () => {
+    it('keeps the visibility button enabled for the last visible slide', () => {
         // Hide all slides except slide 0
         runtime.hideSlide(1)
         runtime.hideSlide(2)
@@ -587,14 +591,19 @@ describe('PresenterToolbar visibility toggle button', () => {
         const toolbar = new PresenterToolbar(container, runtime)
 
         const visBtn = container.querySelector<HTMLButtonElement>('#pv-toolbar-visibility')!
-        expect(visBtn.disabled).toBe(true)
-        expect(visBtn.getAttribute('aria-disabled')).toBe('true')
-        expect(visBtn.title).toBe('Cannot hide last visible slide')
+        expect(visBtn.disabled).toBe(false)
+        expect(visBtn.getAttribute('aria-disabled')).toBeNull()
+        expect(visBtn.title).toBe('Hide slide')
+
+        visBtn.click()
+        expect(runtime.hiddenIndices).toEqual([0, 1, 2, 3, 4])
+        expect(visBtn.disabled).toBe(false)
+        expect(visBtn.getAttribute('aria-label')).toBe('Show slide')
 
         toolbar.dispose()
     })
 
-    it('enables button when another slide is shown', () => {
+    it('keeps the visibility button enabled when another slide is shown', () => {
         runtime.hideSlide(1)
         runtime.hideSlide(2)
         runtime.hideSlide(3)
@@ -602,7 +611,7 @@ describe('PresenterToolbar visibility toggle button', () => {
         const toolbar = new PresenterToolbar(container, runtime)
 
         const visBtn = container.querySelector<HTMLButtonElement>('#pv-toolbar-visibility')!
-        expect(visBtn.disabled).toBe(true)
+        expect(visBtn.disabled).toBe(false)
 
         // Show another slide
         runtime.showSlide(2)

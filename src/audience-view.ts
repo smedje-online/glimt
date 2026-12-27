@@ -55,7 +55,7 @@ export class AudienceView {
     }
 
     private render(index: number): void {
-        const isBlackout = this.runtime.isSlideHidden(index)
+        const isBlackout = this.runtime.isSlideEffectivelyHidden(index)
 
         if (isBlackout) {
             // Hide all slides and show black screen

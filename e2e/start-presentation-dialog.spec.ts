@@ -358,17 +358,14 @@ test.describe('Audience View Fullscreen (v0.3D.2B)', () => {
   })
 
   test('toolbar appears on pointer movement', async ({ page }) => {
-    // Toolbar starts hidden
     const toolbar = page.locator('.av-fullscreen-toolbar')
-    const isHidden = await toolbar.evaluate(el => el.classList.contains('av-hidden'))
-    expect(isHidden).toBe(true)
+    // Navigation can deliver an initial pointer event before this assertion.
+    await expect(toolbar).toHaveClass(/av-hidden/)
 
     // Move mouse to trigger toolbar visibility
+    await page.mouse.move(499, 300)
     await page.mouse.move(500, 300)
-    await page.waitForTimeout(200)
-
-    const isVisible = await toolbar.evaluate(el => el.classList.contains('av-visible'))
-    expect(isVisible).toBe(true)
+    await expect(toolbar).toHaveClass(/av-visible/)
   })
 
   test('toolbar hides after inactivity', async ({ page }) => {

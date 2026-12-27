@@ -21,8 +21,8 @@
  */
 
 import { PresentationRuntime } from './runtime'
-import type { Slide } from './document'
-import type { SlideRenderer } from './renderer'
+import type { PublicSlide } from './document'
+import { renderPublicSlide, type SlideRenderer } from './renderer'
 import type { OverflowResultStore } from './overflow'
 import { SLIDE_WIDTH, SLIDE_HEIGHT } from './overflow'
 import { SHORTCUT_REGISTRY, matchesShortcut } from './keyboard-shortcuts'
@@ -35,7 +35,7 @@ export class SlideOverview {
     private readonly root: HTMLElement
     private readonly grid: HTMLElement
     private readonly runtime: PresentationRuntime
-    private readonly slides: Slide[]
+    private readonly slides: PublicSlide[]
     private readonly renderer: SlideRenderer
     private readonly onClose: () => void
     private readonly onNavigate: (index: number) => void
@@ -73,7 +73,7 @@ export class SlideOverview {
     constructor(
         container: HTMLElement,
         runtime: PresentationRuntime,
-        slides: Slide[],
+        slides: PublicSlide[],
         renderer: SlideRenderer,
         onClose: () => void,
         onNavigate: (index: number) => void,
@@ -145,7 +145,9 @@ export class SlideOverview {
         const initialThumb = this.thumbnailEls[this.selectedIndex]
         if (initialThumb) {
             const btn = this.getThumbnailButton(initialThumb)
-            if (typeof btn.focus === 'function') {
+            if ((btn as HTMLButtonElement).disabled) {
+                initialThumb.querySelector<HTMLButtonElement>('.so-thumbnail-visibility-btn')?.focus()
+            } else if (typeof btn.focus === 'function') {
                 btn.focus()
             }
         }
@@ -182,12 +184,31 @@ export class SlideOverview {
 
         for (let i = 0; i < this.thumbnailEls.length; i++) {
             const el = this.thumbnailEls[i]
-            const isHidden = this.runtime.isSlideHidden(i)
-            el.classList.toggle('so-thumbnail-hidden', isHidden)
+            const explicitlyHidden = this.runtime.isSlideHidden(i)
+            const effectivelyHidden = this.runtime.isSlideEffectivelyHidden(i)
+            const inheritedHidden = this.runtime.isSlideHiddenByAncestor(i)
+            const reference = this.runtime.referenceFor(i) ?? String(i + 1)
+            el.classList.toggle('so-thumbnail-hidden', effectivelyHidden)
+            el.classList.toggle('so-thumbnail-explicit-hidden', explicitlyHidden)
+            el.classList.toggle('so-thumbnail-inherited-hidden', inheritedHidden)
+            el.dataset.explicitHidden = String(explicitlyHidden)
+            el.dataset.inheritedHidden = String(inheritedHidden)
+            const state = el.querySelector<HTMLElement>('.so-thumbnail-visibility-state')
+            if (state) {
+                state.textContent = explicitlyHidden && inheritedHidden
+                    ? 'Hidden + inherited'
+                    : explicitlyHidden
+                        ? 'Hidden'
+                        : inheritedHidden
+                            ? 'Hidden by parent'
+                            : ''
+                state.title = state.textContent
+                state.style.display = state.textContent ? '' : 'none'
+            }
 
-            // Disable navigation to hidden slides
+            // Disable navigation to effectively hidden slides
             const btn = this.getThumbnailButton(el) as HTMLButtonElement
-            if (isHidden) {
+            if (effectivelyHidden) {
                 btn.disabled = true
                 btn.setAttribute('aria-disabled', 'true')
             } else {
@@ -195,33 +216,26 @@ export class SlideOverview {
                 btn.removeAttribute('aria-disabled')
             }
 
-            // Update visibility toggle button — icon indicates the action performed
+            // Visibility toggles edit the slide's explicit flag, independently of ancestors.
             const visBtn = el.querySelector<HTMLButtonElement>('.so-thumbnail-visibility-btn')
             if (visBtn) {
-                if (isHidden) {
-                    visBtn.setAttribute('aria-label', `Show slide ${i + 1}`)
-                    visBtn.title = `Show slide ${i + 1}`
+                if (explicitlyHidden) {
+                    visBtn.setAttribute('aria-label', `Show slide ${i + 1} (${reference})`)
+                    visBtn.title = `Show slide ${i + 1} (${reference})`
                     visBtn.innerHTML = `
                         <svg class="so-visibility-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                     `
                 } else {
-                    visBtn.setAttribute('aria-label', `Hide slide ${i + 1}`)
-                    visBtn.title = `Hide slide ${i + 1}`
+                    visBtn.setAttribute('aria-label', `Hide slide ${i + 1} (${reference})`)
+                    visBtn.title = inheritedHidden
+                        ? `Hide slide ${i + 1} (${reference}) explicitly; hidden by ancestor`
+                        : `Hide slide ${i + 1} (${reference})`
                     visBtn.innerHTML = `
                         <svg class="so-visibility-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
                     `
-
-                    // Disable hide button if this is the last visible slide
-                    const visibleCount = this.runtime.totalSlides - this.runtime.hiddenIndices.length
-                    if (visibleCount <= 1) {
-                        visBtn.disabled = true
-                        visBtn.setAttribute('aria-disabled', 'true')
-                        visBtn.title = `Cannot hide last visible slide`
-                    } else {
-                        visBtn.disabled = false
-                        visBtn.removeAttribute('aria-disabled')
-                    }
                 }
+                visBtn.disabled = false
+                visBtn.removeAttribute('aria-disabled')
             }
         }
 
@@ -243,23 +257,25 @@ export class SlideOverview {
         }
     }
 
-    private createThumbnail(slide: Slide, index: number): HTMLElement {
+    private createThumbnail(slide: PublicSlide, index: number): HTMLElement {
         // List item wrapper — provides semantic list structure and 16:9 aspect ratio
         const listItem = document.createElement('li')
         listItem.className = 'so-thumbnail'
         listItem.dataset.slideIndex = String(index)
+        listItem.dataset.slideReference = slide.reference
+        listItem.dataset.slideDepth = String(slide.depth)
 
         // Button inside the list item — provides native keyboard activation
         // and accessible semantics for click/Enter/Space navigation
         const button = document.createElement('button')
         button.type = 'button'
         button.className = 'so-thumbnail-btn'
-        button.setAttribute('aria-label', `Go to slide ${index + 1}`)
+        button.setAttribute('aria-label', `Go to slide ${index + 1} (${slide.reference})`)
 
         // Rendered slide content — scaled to fit the thumbnail
         const content = document.createElement('div')
         content.className = 'so-thumbnail-content'
-        const html = this.renderer.render(slide.renderedMarkdown)
+        const html = renderPublicSlide(this.renderer, slide)
         content.innerHTML = html
         button.appendChild(content)
 
@@ -279,8 +295,13 @@ export class SlideOverview {
         // Slide number badge — left side of footer
         const badge = document.createElement('span')
         badge.className = 'so-thumbnail-badge'
-        badge.textContent = String(index + 1)
+        badge.textContent = slide.reference
         footer.appendChild(badge)
+
+        const visibilityState = document.createElement('span')
+        visibilityState.className = 'so-thumbnail-visibility-state'
+        visibilityState.style.display = 'none'
+        footer.appendChild(visibilityState)
 
         // Overflow indicator — middle of footer, hidden by default
         const overflowBadge = document.createElement('span')
@@ -294,8 +315,8 @@ export class SlideOverview {
         const visibilityBtn = document.createElement('button')
         visibilityBtn.type = 'button'
         visibilityBtn.className = 'so-thumbnail-visibility-btn'
-        visibilityBtn.setAttribute('aria-label', `Hide slide ${index + 1}`)
-        visibilityBtn.title = `Hide slide ${index + 1}`
+        visibilityBtn.setAttribute('aria-label', `Hide slide ${index + 1} (${slide.reference})`)
+        visibilityBtn.title = `Hide slide ${index + 1} (${slide.reference})`
         visibilityBtn.innerHTML = `
             <svg class="so-visibility-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
         `
@@ -359,7 +380,9 @@ export class SlideOverview {
         const thumb = this.thumbnailEls[index]
         if (thumb) {
             const btn = this.getThumbnailButton(thumb)
-            if (typeof btn.focus === 'function') {
+            if ((btn as HTMLButtonElement).disabled) {
+                thumb.querySelector<HTMLButtonElement>('.so-thumbnail-visibility-btn')?.focus()
+            } else if (typeof btn.focus === 'function') {
                 btn.focus()
             }
         }
@@ -388,11 +411,7 @@ export class SlideOverview {
         if (this.runtime.isSlideHidden(index)) {
             this.runtime.showSlide(index)
         } else {
-            const success = this.runtime.hideSlide(index)
-            if (!success) {
-                // Failed to hide — likely the last visible slide
-                return
-            }
+            this.runtime.hideSlide(index)
         }
         // Update indicators (runtime visibility listener will also trigger this)
         this.updateHiddenIndicators()
@@ -410,7 +429,7 @@ export class SlideOverview {
     private navigateAndClose(index: number): void {
         if (this.disposed) return
         // Do not navigate to hidden slides
-        if (this.runtime.isSlideHidden(index)) {
+        if (this.runtime.isSlideEffectivelyHidden(index)) {
             return
         }
         this.onNavigate(index)
@@ -469,7 +488,8 @@ export class SlideOverview {
                         if (focused instanceof HTMLElement) {
                             if (focused.classList.contains('so-thumbnail-visibility-btn')
                                 || focused.classList.contains('so-close-btn')
-                                || focused.classList.contains('so-thumbnail-btn')) {
+                                || focused.classList.contains('so-thumbnail-btn')
+                                || focused.classList.contains('so-show-all-btn')) {
                                 // Native button activation — do nothing
                                 return
                             }
@@ -562,6 +582,10 @@ export class SlideOverview {
         if (closeBtn) {
             this.focusableEls.push(closeBtn)
         }
+        const showAllBtn = this.root.querySelector<HTMLElement>('.so-show-all-btn')
+        if (showAllBtn) {
+            this.focusableEls.push(showAllBtn)
+        }
         for (const thumb of this.thumbnailEls) {
             const btn = this.getThumbnailButton(thumb) as HTMLButtonElement
             if (typeof btn.focus === 'function' && !btn.disabled) {
@@ -613,6 +637,7 @@ export class SlideOverview {
         overlay.innerHTML = `
           <div class="so-header">
             <h2 class="so-title">Slide Overview</h2>
+            <button type="button" class="so-show-all-btn" aria-label="Show all slides" title="Show all slides">Show All</button>
             <button type="button" class="so-close-btn" aria-label="Close overview" title="Close overview">
               <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
             </button>
@@ -624,6 +649,11 @@ export class SlideOverview {
         const closeBtn = overlay.querySelector<HTMLElement>('.so-close-btn')!
         closeBtn.addEventListener('click', () => {
             this.closeWithoutNavigation()
+        })
+
+        const showAllBtn = overlay.querySelector<HTMLButtonElement>('.so-show-all-btn')!
+        showAllBtn.addEventListener('click', () => {
+            this.runtime.showAllSlides()
         })
 
         return overlay
