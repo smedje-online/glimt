@@ -675,6 +675,24 @@
     transition: background 0.15s ease, color 0.15s ease;
 }
 
+.so-show-all-btn {
+    border: 1px solid #7aa2f7;
+    border-radius: 6px;
+    background: transparent;
+    color: #ffffff;
+    padding: 8px 12px;
+    cursor: pointer;
+}
+
+.so-show-all-btn:hover {
+    background: #2b3f63;
+}
+
+.so-show-all-btn:focus-visible {
+    outline: 2px solid #7aa2f7;
+    outline-offset: 2px;
+}
+
 .so-close-btn:hover {
     background: #4a5a72;
     color: #ffffff;
@@ -785,6 +803,14 @@
     box-shadow: 0 0 0 2px rgba(122, 162, 247, 0.4), 0 0 8px rgba(74, 222, 128, 0.3);
 }
 
+.so-thumbnail.so-thumbnail-explicit-hidden {
+    border-style: dashed;
+}
+
+.so-thumbnail.so-thumbnail-inherited-hidden {
+    border-style: dotted;
+}
+
 /* Hidden slide — dim only the slide preview, not the footer */
 .so-thumbnail.so-thumbnail-hidden .so-thumbnail-btn {
     opacity: 0.35;
@@ -823,6 +849,13 @@
     border-radius: 4px;
     line-height: 1.3;
     pointer-events: none;
+}
+
+.so-thumbnail-visibility-state {
+    color: #fbbf24;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1.3;
 }
 
 /* ---------------------------------------------------------------------------

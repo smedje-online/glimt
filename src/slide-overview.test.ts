@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { SlideOverview } from './slide-overview'
 import { PresentationRuntime } from './runtime'
-import type { Slide } from './document'
+import type { PublicSlide } from './document'
 import type { SlideRenderer } from './renderer'
 import { OverflowResultStore } from './overflow'
 
@@ -17,6 +17,10 @@ function createSlides(count: number): Slide[] {
     for (let i = 0; i < count; i++) {
         slides.push({
             index: i,
+            rank: 1,
+            depth: 0,
+            parentIndex: null,
+            reference: String(i + 1),
             markdown: `# Slide ${i + 1}`,
             renderedMarkdown: `# Slide ${i + 1}`
         })
@@ -503,7 +507,7 @@ describe('SlideOverview accessibility', () => {
             expect(thumb.tagName.toLowerCase()).toBe('li')
             // The button inside the <li> has the accessible label
             const btn = thumb.querySelector<HTMLElement>('.so-thumbnail-btn')!
-            expect(btn.getAttribute('aria-label')).toBe(`Go to slide ${i + 1}`)
+            expect(btn.getAttribute('aria-label')).toBe(`Go to slide ${i + 1} (${i + 1})`)
         })
 
         overview.dispose()
@@ -1339,8 +1343,8 @@ describe('SlideOverview visibility toggle buttons', () => {
         )
 
         const visBtns = container.querySelectorAll<HTMLButtonElement>('.so-thumbnail-visibility-btn')
-        expect(visBtns[0].getAttribute('aria-label')).toBe('Hide slide 1')
-        expect(visBtns[4].getAttribute('aria-label')).toBe('Hide slide 5')
+        expect(visBtns[0].getAttribute('aria-label')).toBe('Hide slide 1 (1)')
+        expect(visBtns[4].getAttribute('aria-label')).toBe('Hide slide 5 (5)')
 
         overview.dispose()
     })
@@ -1373,7 +1377,7 @@ describe('SlideOverview visibility toggle buttons', () => {
         )
 
         const visBtns = container.querySelectorAll<HTMLButtonElement>('.so-thumbnail-visibility-btn')
-        expect(visBtns[1].getAttribute('aria-label')).toBe('Show slide 2')
+        expect(visBtns[1].getAttribute('aria-label')).toBe('Show slide 2 (2)')
 
         visBtns[1].click()
         expect(runtime.isSlideHidden(1)).toBe(false)
@@ -1381,7 +1385,7 @@ describe('SlideOverview visibility toggle buttons', () => {
         overview.dispose()
     })
 
-    it('hide button is disabled when it is the last visible slide', () => {
+    it('allows the last slide to be hidden and recovers with Show All', () => {
         const overview = new SlideOverview(
             container, runtime, slides, renderer,
             () => {}, () => {}
@@ -1394,9 +1398,14 @@ describe('SlideOverview visibility toggle buttons', () => {
         runtime.hideSlide(3)
 
         const visBtns = container.querySelectorAll<HTMLButtonElement>('.so-thumbnail-visibility-btn')
-        // Slide 4's hide button should be disabled
-        expect(visBtns[4].disabled).toBe(true)
-        expect(visBtns[4].getAttribute('aria-disabled')).toBe('true')
+        expect(visBtns[4].disabled).toBe(false)
+        visBtns[4].click()
+        expect(runtime.hiddenIndices).toEqual([0, 1, 2, 3, 4])
+        expect(Array.from(container.querySelectorAll<HTMLButtonElement>('.so-thumbnail-visibility-btn'))
+            .every(button => !button.disabled)).toBe(true)
+
+        container.querySelector<HTMLButtonElement>('.so-show-all-btn')!.click()
+        expect(runtime.hiddenIndices).toEqual([])
 
         overview.dispose()
     })
@@ -1510,12 +1519,8 @@ describe('SlideOverview visibility toggle buttons', () => {
         overview.dispose()
     })
 
-    it('disabled visibility buttons are excluded from focus trap', () => {
-        // Hide slides 0, 1, 2, 3 — slide 4 is the last visible
-        runtime.hideSlide(0)
-        runtime.hideSlide(1)
-        runtime.hideSlide(2)
-        runtime.hideSlide(3)
+    it('keeps visibility recovery controls in the focus trap when every slide is hidden', () => {
+        for (let index = 0; index < slides.length; index++) runtime.hideSlide(index)
 
         const overview = new SlideOverview(
             container, runtime, slides, renderer,
@@ -1523,8 +1528,8 @@ describe('SlideOverview visibility toggle buttons', () => {
         )
 
         const visBtns = container.querySelectorAll<HTMLButtonElement>('.so-thumbnail-visibility-btn')
-        // Slide 4's hide button should be disabled
-        expect(visBtns[4].disabled).toBe(true)
+        expect(Array.from(visBtns).every(button => !button.disabled)).toBe(true)
+        expect(container.querySelector<HTMLButtonElement>('.so-show-all-btn')?.disabled).toBe(false)
 
         overview.dispose()
     })
@@ -1569,13 +1574,13 @@ describe('SlideOverview visibility toggle buttons', () => {
         )
 
         const visBtns = container.querySelectorAll<HTMLButtonElement>('.so-thumbnail-visibility-btn')
-        expect(visBtns[1].getAttribute('aria-label')).toBe('Hide slide 2')
+        expect(visBtns[1].getAttribute('aria-label')).toBe('Hide slide 2 (2)')
 
         // Hide slide 2 via runtime (not via the button)
         runtime.hideSlide(1)
 
         // The visibility listener should update the button
-        expect(visBtns[1].getAttribute('aria-label')).toBe('Show slide 2')
+        expect(visBtns[1].getAttribute('aria-label')).toBe('Show slide 2 (2)')
 
         overview.dispose()
     })
@@ -1648,7 +1653,7 @@ describe('SlideOverview visibility toggle buttons', () => {
         expect(visibleBtnSvg).not.toBeNull()
         // eye-off icon contains a diagonal line (<line> element)
         expect(visibleBtnSvg!.querySelector('line')).not.toBeNull()
-        expect(visBtns[0].getAttribute('aria-label')).toBe('Hide slide 1')
+        expect(visBtns[0].getAttribute('aria-label')).toBe('Hide slide 1 (1)')
 
         // Hidden slide (index 1) — button should show eye icon (action: show)
         const hiddenBtnSvg = visBtns[1].querySelector('svg')
@@ -1656,7 +1661,7 @@ describe('SlideOverview visibility toggle buttons', () => {
         // eye icon contains a <circle> element and no <line>
         expect(hiddenBtnSvg!.querySelector('circle')).not.toBeNull()
         expect(hiddenBtnSvg!.querySelector('line')).toBeNull()
-        expect(visBtns[1].getAttribute('aria-label')).toBe('Show slide 2')
+        expect(visBtns[1].getAttribute('aria-label')).toBe('Show slide 2 (2)')
 
         overview.dispose()
     })
@@ -1697,6 +1702,51 @@ describe('SlideOverview visibility toggle buttons', () => {
         expect(hiddenThumb.style.opacity).toBe('')
         expect(footer!.style.opacity).toBe('')
         expect(visBtn!.style.opacity).toBe('')
+
+        overview.dispose()
+    })
+
+    it('distinguishes inherited hiding, preserves independent flags and recovers with Show All', () => {
+        const hierarchySlides = createSlides(3)
+        hierarchySlides[1].reference = '1.1'
+        hierarchySlides[1].rank = 2
+        hierarchySlides[1].depth = 1
+        hierarchySlides[1].parentIndex = 0
+        hierarchySlides[2].reference = '1.2'
+        hierarchySlides[2].rank = 2
+        hierarchySlides[2].depth = 1
+        hierarchySlides[2].parentIndex = 0
+        const hierarchyRuntime = new PresentationRuntime(3, [
+            { parentIndex: null, reference: '1' },
+            { parentIndex: 0, reference: '1.1' },
+            { parentIndex: 0, reference: '1.2' }
+        ])
+        hierarchyRuntime.hideSlide(0)
+        const overview = new SlideOverview(
+            container, hierarchyRuntime, hierarchySlides, renderer,
+            () => {}, () => {}
+        )
+
+        const thumbnails = container.querySelectorAll<HTMLElement>('.so-thumbnail')
+        const child = thumbnails[1]
+        expect(child.classList.contains('so-thumbnail-inherited-hidden')).toBe(true)
+        expect(child.classList.contains('so-thumbnail-explicit-hidden')).toBe(false)
+        expect(child.querySelector('.so-thumbnail-visibility-state')?.textContent).toBe('Hidden by parent')
+
+        child.querySelector<HTMLButtonElement>('.so-thumbnail-visibility-btn')!.click()
+        expect(hierarchyRuntime.isSlideHidden(1)).toBe(true)
+        expect(child.classList.contains('so-thumbnail-explicit-hidden')).toBe(true)
+        expect(child.querySelector('.so-thumbnail-visibility-state')?.textContent).toBe('Hidden + inherited')
+
+        thumbnails[0].querySelector<HTMLButtonElement>('.so-thumbnail-visibility-btn')!.click()
+        expect(hierarchyRuntime.isSlideHidden(0)).toBe(false)
+        expect(hierarchyRuntime.isSlideEffectivelyHidden(1)).toBe(true)
+        expect(child.classList.contains('so-thumbnail-inherited-hidden')).toBe(false)
+        expect(child.querySelector('.so-thumbnail-visibility-state')?.textContent).toBe('Hidden')
+
+        container.querySelector<HTMLButtonElement>('.so-show-all-btn')!.click()
+        expect(hierarchyRuntime.hiddenIndices).toEqual([])
+        expect(hierarchyRuntime.isSlideEffectivelyHidden(1)).toBe(false)
 
         overview.dispose()
     })
@@ -1896,11 +1946,12 @@ describe('SlideOverview overflow indicators', () => {
         const footer = thumb.querySelector<HTMLElement>('.so-thumbnail-footer')!
         const children = Array.from(footer.children)
 
-        // Footer should have 3 children: badge, overflow badge, visibility button
-        expect(children.length).toBe(3)
+        // Footer contains the stable reference, visibility state, overflow badge and toggle.
+        expect(children.length).toBe(4)
         expect(children[0].classList.contains('so-thumbnail-badge')).toBe(true)
-        expect(children[1].classList.contains('so-thumbnail-overflow-badge')).toBe(true)
-        expect(children[2].classList.contains('so-thumbnail-visibility-btn')).toBe(true)
+        expect(children[1].classList.contains('so-thumbnail-visibility-state')).toBe(true)
+        expect(children[2].classList.contains('so-thumbnail-overflow-badge')).toBe(true)
+        expect(children[3].classList.contains('so-thumbnail-visibility-btn')).toBe(true)
 
         overview.dispose()
     })
@@ -2016,30 +2067,21 @@ describe('SlideOverview focus management after visibility changes', () => {
         overview.dispose()
     })
 
-    it('excludes disabled visibility buttons from focus navigation when last visible slide', () => {
+    it('keeps visibility buttons focusable when all slides are hidden', () => {
         const overview = new SlideOverview(
             container, runtime, slides, renderer,
             () => {}, () => {}
         )
 
-        // Hide slides 0, 1, 2, 3 — slide 4 is the last visible
-        runtime.hideSlide(0)
-        runtime.hideSlide(1)
-        runtime.hideSlide(2)
-        runtime.hideSlide(3)
+        for (let index = 0; index < slides.length; index++) runtime.hideSlide(index)
 
         const thumbnails = container.querySelectorAll<HTMLElement>('.so-thumbnail')
         const lastVisBtn = thumbnails[4].querySelector<HTMLButtonElement>('.so-thumbnail-visibility-btn')!
-        expect(lastVisBtn.disabled).toBe(true)
+        expect(lastVisBtn.disabled).toBe(false)
 
-        // Tab navigation should skip the disabled visibility button
-        const tabEvent = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true })
-        document.dispatchEvent(tabEvent)
-
-        const activeEl = document.activeElement
-        expect(activeEl).not.toBeNull()
-        expect(container.contains(activeEl!)).toBe(true)
-        expect(activeEl).not.toBe(lastVisBtn)
+        lastVisBtn.focus()
+        expect(document.activeElement).toBe(lastVisBtn)
+        expect(container.querySelector<HTMLButtonElement>('.so-show-all-btn')?.disabled).toBe(false)
 
         overview.dispose()
     })

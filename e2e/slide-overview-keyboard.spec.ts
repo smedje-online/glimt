@@ -10,7 +10,8 @@ test.describe('Slide Overview keyboard activation', () => {
     await page.keyboard.press('O')
     await page.waitForSelector('.so-overlay', { timeout: 5000 })
 
-    const visBtn = page.locator('.so-thumbnail-visibility-btn').first()
+    // Choose the final root, which has no descendant slides to hide with it.
+    const visBtn = page.locator('.so-thumbnail[data-slide-reference="5"] .so-thumbnail-visibility-btn')
 
     const visibleBefore = await page.evaluate(() => {
       const thumbs = document.querySelectorAll('.so-thumbnail')

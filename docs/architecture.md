@@ -1,6 +1,26 @@
 # Architecture
 
-This page describes v0.3.0 and its history. For planned changes to the document model, runtime and two-window data flow, see the [v0.4 architecture decisions](design/v0.4.md#architecture-decisions). Historical future-work notes do not authorize changes such as enabling raw HTML.
+## Accepted 0.4B pipeline
+
+On this branch `src/main.ts` imports `src/demos/introducing-glimt.md` in both roles. The following describes [accepted R5](../STATUS.md#04b-acceptance) against the [architecture decisions](design/v0.4.md#architecture-decisions).
+
+1. **Interpretation.** `parseDocument(source)` retains original source and normalizes line endings for parsing. A full `markdown-it` pass determines top-level separators, heading candidates and [note fences](markdown.md#private-notes). Token levels establish nesting. Mapped source lines distinguish actual closers from fences ending at EOF. Each private record keeps its one-based opener, original info and normalized body in source order.
+2. **Retention and public blocks.** `segmentHasNonWhitespaceSource` scans disjoint line ranges. A definition can emit zero visible tokens and still keep a slide. Edge whitespace drops out; internal whitespace keeps a position with an empty token list. `publicTokensFor` parses each non-whitespace segment once using its original lines, including fences. It filters top-level private fences by their previously classified, segment-relative opener lines and clears token metadata recursively. This keeps lists and code blocks separate across notes. No parse runs per note.
+3. **Rendering.** `projectPublicSlides` selects public fields and excludes private records, full source and diagnostics. `renderPublicSlide` passes structured blocks, including empty token lists, to `MarkdownItRenderer.renderBlocks`. HTML generation uses the tokens directly with raw HTML disabled and linkification enabled. Audience sections, current/next previews, local mode, Overview thumbnails and overflow measurements all use this path.
+4. **Startup.** `EMPTY_DOCUMENT`, `NESTED_NOTE` and `UNCLOSED_NOTE` block activation before runtime or sync starts. `document-startup.ts` shows errors to Presenter with opener lines where applicable. Audience gets an unavailable display without diagnostic details. `RANK_GAP` warns in the Presenter console at the heading line and allows activation.
+5. **State.** `PresentationRuntime` receives the count, parent indices and references. It resolves visible destinations in document order or among section roots, with zero fragment steps. Explicit hiding and inherited hiding are distinct. An effectively hidden active slide keeps its index and causes blackout in `AudienceView`. Presenter sync sends the active index and optional explicit hidden indices via `BroadcastChannel` (`dev-session`). Both roles derive inherited visibility from the same locally loaded hierarchy.
+
+### Representation limits
+
+- Compatibility strings `markdown` and `renderedMarkdown` can collapse code newlines or lose list boundaries. Use structured blocks for rendering.
+- Public token maps can reveal relative source line counts. Both windows can read the imported source. Fenced notes protect public output; HTML comments can be visible.
+- Reference definitions resolve within each slide. Cross-slide reference policy remains open.
+
+The [delivery plan](design/v0.4.md#delivery-plan) places fragment definitions and steps in C, new synchronization and recovery in D. Notes display remains deferred.
+
+## Completed v0.3.0 architecture and history
+
+Everything below, including the diagram, component descriptions and synchronization history, describes v0.3.0 or earlier. For current parsing, rendering, navigation and visibility use the [0.4B pipeline](#accepted-04b-pipeline) above.
 
 The prototype has a small pipeline: `main.ts` loads one Markdown source, the document layer splits it into slides, the renderer converts each slide to HTML, and the audience view connects the rendered elements to presentation state. Synchronization between Presenter and Audience tabs is handled by the sync layer (`sync.ts`) using the `BroadcastChannel` transport.
 

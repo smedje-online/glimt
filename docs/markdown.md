@@ -1,89 +1,69 @@
 # Markdown and slide boundaries
 
-This guide covers v0.3.0. The [v0.4 design](design/v0.4.md#document) retires configurable splitting and uses headings for hierarchy. Its [optional YAML definitions](design/v0.4.md#definitions) are planned work.
+This guide describes [0.4B on this branch](../STATUS.md#04b-acceptance). The configurable splitting strategies from v0.3.0 have been retired.
 
-Glimt uses ordinary Markdown as presentation content and `markdown-it` to parse its block structure. There is no required front matter or Glimt-specific Markdown syntax. The document parser identifies slide boundaries from top-level Markdown tokens, then keeps the Markdown for each slide for rendering.
+> **Do not put secrets in HTML comments.** `<!-- text -->` and its contents can appear on screen. Raw HTML is disabled, but this syntax does not hide text or prevent Markdown from affecting slide boundaries and rank.
 
-## Strategies
+## Slide boundaries
 
-`parseDocument` in `src/document.ts` accepts a `slideBreak` option with three values:
-
-| Strategy | Behavior |
-|---|---|
-| `separator` | A top-level thematic break starts a new slide. This is the parser default. |
-| `heading` | A heading at the configured `headingLevel` starts a new slide. |
-| `both` | Both top-level thematic breaks and configured headings start new slides. This option is experimental. |
-
-The relevant TypeScript options look like this:
-
-```ts
-parseDocument(markdown, {
-    slideBreak: 'heading',
-    headingLevel: 2
-})
-```
-
-`headingLevel` can be `1` through `6`. When `heading` or `both` is selected and no level is supplied, it defaults to H2. It is ignored with `separator`. These options are currently passed in TypeScript (`src/main.ts`); external configuration files are not supported. The prototype explicitly selects `separator`, matching the parser default.
-
-### `separator`
-
-Use a thematic break between slides:
+Put `---` on a line of its own between slides. Use exactly three contiguous hyphens, with up to three leading spaces and optional trailing spaces or tabs. Glimt splits only when `markdown-it` identifies a top-level thematic break. Leave a blank line after prose: `A title` followed immediately by `---` is a Setext H2 on the same slide.
 
 ```markdown
 # Opening
 
-First slide content.
+---
+
+## A question
 
 ---
 
-# Next slide
-
-More content.
+# Discussion
 ```
 
-Top-level thematic breaks written as `---`, `***`, or `___` can be boundaries. With this strategy they cannot also be used as horizontal rules between slide content.
+Headings alone never split slides. Other rules (`----`, `- - -`, `***`, `___`) and breaks inside lists, quotes or code do not split them either. Keep meaningful indentation, including at the beginning of a slide.
 
-### `heading`
+## Rank and navigation
 
-With the default `headingLevel` of 2, each top-level H2 starts a slide. A heading boundary belongs to the slide it starts; content before the first matching heading remains a slide of its own:
+The first substantive public block sets the rank if it is an H1 through H6 heading. Leading blank lines and private notes are skipped. A paragraph or code block before a heading makes the slide inherit the preceding rank, defaulting to H1. A slide's parent is the nearest preceding slide with a smaller rank number. Without one it starts a section. A jump from H1 to H4 creates one child and a Presenter console warning at the heading line.
 
-```markdown
-# Presentation title
+In the example, Overview labels the slides `1`, `1.1` and `2`. The position counter counts all three slides, so `1.1` is at position `2 / 3`. Right from Opening visits A question; Down jumps to Discussion. Hiding a slide leaves the numbering intact. See [keyboard shortcuts](getting-started.md#keyboard-shortcuts) and [visibility](getting-started.md#slide-visibility-and-blackout).
 
-## First slide
+## Blank slides
 
-First slide content.
+Glimt discards whitespace-only segments at the document edges. Between slides it keeps each such segment as a navigable blank with inherited rank. Two consecutive separators between headings therefore create one blank slide. Even a segment containing only a link definition such as `[a]: /url` keeps its position, although the definition renders no HTML. Keep each reference and its definition on the same slide.
 
-## Second slide
+If no slides remain, Presenter shows a startup error. A notes-only document keeps its slide even if the note is empty.
 
-More content.
-```
+## Private notes
 
-Headings at other levels do not create boundaries unless `headingLevel` is changed.
+For the clearest syntax, start a top-level fence in column one, outside lists and quotes:
 
-### `both` (experimental)
+````markdown
+# A question
 
-Either an H2 heading or a top-level thematic break starts a slide when using default heading settings:
+What would you try first?
 
-```markdown
-## First slide
+~~~notes
+Ask for **two** approaches.
 
-First slide content.
+- Compare their assumptions.
+- Leave time for questions.
+~~~
+````
 
----
+Only the heading and question belong on the public slide. Place any number of independent notes before, between or after public blocks. Each body is kept in order for later private use. Even an empty note keeps its slide. A notes-only slide looks blank, inherits the previous rank (initially H1) and participates in navigation. Leading notes and blanks do not prevent a heading setting rank. Ordinary code does.
 
-## Second slide
+- Use at least three tildes or backticks. Close on a separate line with the same character at least as many times, followed only by optional spaces or tabs. Markdown allows up to three leading spaces. A recognized nested or unclosed note blocks activation and identifies the opening line to Presenter.
+- The first raw info word must be `notes` (ASCII case-insensitive), allowing spaces or tabs before it and requiring a space, tab or end after it. `NoTeS public` stays private; additional parameters have no effect. `notesbook` and `notes:` are ordinary **public** code. Four leading spaces can also create public indented code.
+- A second `~~~notes` inside a note can simply be body text. Glimt cannot infer that you meant to close the first note earlier. Choose a longer outer fence when the body contains shorter fences. Bodies are kept separately without recursive extraction. Ordinary unclosed code follows Markdown.
+- To **show the syntax publicly**, put it inside ordinary code as below. The outer four tildes protect the shorter example from recognition:
 
-More content.
-```
+````markdown
+~~~~markdown
+~~~notes
+This example is visible.
+~~~
+~~~~
+````
 
-Because both kinds of boundary are active at once, use this option only where that combined behavior is intended. Empty sections caused by adjacent boundaries are omitted.
-
-## Markdown parsing details
-
-- A Setext heading underline is not a thematic break. For example, `A title` followed by `---` forms an H2 Setext heading, so it does not split a document using `separator`. With `headingLevel: 2`, it is recognized as a heading boundary just like an ATX H2 (`## A title`).
-- Boundaries are recognized only at the top level. Thematic breaks and headings inside blockquotes, list items, fenced code blocks, and indented code blocks do not split slides.
-- Leading, trailing, or consecutive boundaries do not produce empty slides. Each slide's Markdown is trimmed, and empty results are omitted. An empty or whitespace-only source therefore parses to zero slides.
-- The runtime requires at least one slide, so an empty/whitespace-only presentation cannot currently be started by the app.
-
-These behaviors are covered by the parser tests in `src/document.test.ts`.
+Glimt excludes recognized notes from public slides, previews, thumbnails, overflow measurement and synchronized state. Both windows load the Markdown source. Anyone with source access can read the notes, and other Markdown tools may show them as code. Presenter notes display and handouts remain deferred. Earlier builds such as v0.3.0 can show these fences publicly.

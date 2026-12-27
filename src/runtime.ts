@@ -2,19 +2,43 @@
 export type SlideChangeListener = (index: number) => void
 export type VisibilityChangeListener = () => void
 
+export interface SlideNavigation {
+    parentIndex: number | null
+    reference: string
+}
+
 export class PresentationRuntime {
     private currentIndex = 0
     private readonly listeners = new Set<SlideChangeListener>()
     private readonly visibilityListeners = new Set<VisibilityChangeListener>()
     private readonly slideCount: number
     private readonly hiddenSlides = new Set<number>()
+    private readonly navigation: readonly SlideNavigation[]
+    private readonly roots: readonly number[]
 
-    constructor(slideCount: number) {
+    constructor(slideCount: number, navigation?: readonly SlideNavigation[]) {
         if (!Number.isInteger(slideCount) || slideCount < 1) {
             throw new Error('Presentation must contain at least one slide')
         }
 
         this.slideCount = slideCount
+        this.navigation = navigation ?? Array.from({ length: slideCount }, (_, index) => ({
+            parentIndex: null,
+            reference: String(index + 1)
+        }))
+
+        if (this.navigation.length !== slideCount) {
+            throw new Error('Slide navigation structure must match the slide count')
+        }
+        for (let index = 0; index < this.navigation.length; index++) {
+            const parentIndex = this.navigation[index].parentIndex
+            if (parentIndex !== null && (!Number.isInteger(parentIndex) || parentIndex < 0 || parentIndex >= index)) {
+                throw new Error('Slide parents must precede their children')
+            }
+        }
+        this.roots = this.navigation
+            .map((slide, index) => slide.parentIndex === null ? index : -1)
+            .filter(index => index >= 0)
     }
 
     get currentSlide(): number {
@@ -43,19 +67,40 @@ export class PresentationRuntime {
         return this.hiddenSlides.has(index)
     }
 
+    isSlideEffectivelyHidden(index: number): boolean {
+        if (!Number.isInteger(index) || index < 0 || index >= this.slideCount) return true
+        return this.hiddenSlides.has(index) || this.isSlideHiddenByAncestor(index)
+    }
+
+    isSlideHiddenByAncestor(index: number): boolean {
+        if (!Number.isInteger(index) || index < 0 || index >= this.slideCount) return false
+        let current = this.navigation[index].parentIndex
+        while (current !== null) {
+            if (this.hiddenSlides.has(current)) return true
+            current = this.navigation[current].parentIndex
+        }
+        return false
+    }
+
+    referenceFor(index: number): string | null {
+        return this.navigation[index]?.reference ?? null
+    }
+
+    getContainingRootIndex(index: number): number | null {
+        if (!Number.isInteger(index) || index < 0 || index >= this.slideCount) return null
+        let root = index
+        while (this.navigation[root].parentIndex !== null) {
+            root = this.navigation[root].parentIndex!
+        }
+        return root
+    }
+
     /**
      * Check if there is a visible slide in the forward direction from the current position.
      * Used by UI components to disable/enable the Next button.
      */
     canGoNext(): boolean {
-        let next = this.currentIndex + 1
-        while (next < this.slideCount) {
-            if (!this.hiddenSlides.has(next)) {
-                return true
-            }
-            next++
-        }
-        return false
+        return this.getNextDestination() !== null
     }
 
     /**
@@ -63,19 +108,58 @@ export class PresentationRuntime {
      * Used by UI components to disable/enable the Previous button.
      */
     canGoPrevious(): boolean {
-        let prev = this.currentIndex - 1
-        while (prev >= 0) {
-            if (!this.hiddenSlides.has(prev)) {
-                return true
-            }
-            prev--
+        return this.getPreviousDestination() !== null
+    }
+
+    getNextDestination(): number | null {
+        return this.findVisibleSlide(this.currentIndex + 1, 1)
+    }
+
+    getPreviousDestination(): number | null {
+        return this.findVisibleSlide(this.currentIndex - 1, -1)
+    }
+
+    getNextSectionDestination(): number | null {
+        const currentRoot = this.getContainingRootIndex(this.currentIndex)
+        if (currentRoot === null) return null
+        const rootPosition = this.roots.indexOf(currentRoot)
+        for (let index = rootPosition + 1; index < this.roots.length; index++) {
+            if (!this.isSlideEffectivelyHidden(this.roots[index])) return this.roots[index]
         }
-        return false
+        return null
+    }
+
+    getPreviousSectionDestination(): number | null {
+        const currentRoot = this.getContainingRootIndex(this.currentIndex)
+        if (currentRoot === null) return null
+        const rootPosition = this.roots.indexOf(currentRoot)
+        for (let index = rootPosition - 1; index >= 0; index--) {
+            if (!this.isSlideEffectivelyHidden(this.roots[index])) return this.roots[index]
+        }
+        return null
+    }
+
+    getFirstSectionDestination(): number | null {
+        return this.roots.find(index => !this.isSlideEffectivelyHidden(index)) ?? null
+    }
+
+    getLastSectionDestination(): number | null {
+        for (let index = this.roots.length - 1; index >= 0; index--) {
+            if (!this.isSlideEffectivelyHidden(this.roots[index])) return this.roots[index]
+        }
+        return null
+    }
+
+    canGoNextSection(): boolean {
+        return this.getNextSectionDestination() !== null
+    }
+
+    canGoPreviousSection(): boolean {
+        return this.getPreviousSectionDestination() !== null
     }
 
     /**
-     * Hide a slide. Returns true if the slide was hidden, false if rejected.
-     * At least one slide must always remain visible.
+     * Hide a slide explicitly. Hiding every slide is permitted.
      */
     hideSlide(index: number): boolean {
         if (!Number.isInteger(index) || index < 0 || index >= this.slideCount) {
@@ -84,12 +168,6 @@ export class PresentationRuntime {
 
         // Already hidden
         if (this.hiddenSlides.has(index)) {
-            return false
-        }
-
-        // Cannot hide the last visible slide
-        const visibleCount = this.slideCount - this.hiddenSlides.size
-        if (visibleCount <= 1) {
             return false
         }
 
@@ -127,37 +205,27 @@ export class PresentationRuntime {
     }
 
     next(): void {
-        let next = this.currentIndex + 1
-
-        // Search forward only, skipping hidden slides
-        while (next < this.slideCount && this.hiddenSlides.has(next)) {
-            next++
-        }
-
-        // If no visible slide exists forward, stay at current position
-        if (next >= this.slideCount) {
-            return
-        }
-
-        this.currentIndex = next
-        this.notify()
+        this.navigateTo(this.getNextDestination())
     }
 
     previous(): void {
-        let prev = this.currentIndex - 1
+        this.navigateTo(this.getPreviousDestination())
+    }
 
-        // Search backward only, skipping hidden slides
-        while (prev >= 0 && this.hiddenSlides.has(prev)) {
-            prev--
-        }
+    nextSection(): void {
+        this.navigateTo(this.getNextSectionDestination())
+    }
 
-        // If no visible slide exists backward, stay at current position
-        if (prev < 0) {
-            return
-        }
+    previousSection(): void {
+        this.navigateTo(this.getPreviousSectionDestination())
+    }
 
-        this.currentIndex = prev
-        this.notify()
+    goToFirstSection(): void {
+        this.navigateTo(this.getFirstSectionDestination())
+    }
+
+    goToLastSection(): void {
+        this.navigateTo(this.getLastSectionDestination())
     }
 
     goTo(index: number): void {
@@ -165,8 +233,7 @@ export class PresentationRuntime {
             return
         }
 
-        // Cannot navigate to a hidden slide
-        if (this.hiddenSlides.has(index)) {
+        if (this.isSlideEffectivelyHidden(index)) {
             return
         }
 
@@ -215,17 +282,12 @@ export class PresentationRuntime {
             return
         }
 
-        // Build the target hidden set, ensuring at least one slide remains visible
+        // Build the target explicit hidden set.
         const targetHidden = new Set<number>()
         for (const idx of hiddenIndices) {
             if (Number.isInteger(idx) && idx >= 0 && idx < this.slideCount) {
                 targetHidden.add(idx)
             }
-        }
-        // Ensure at least one slide remains visible
-        if (targetHidden.size >= this.slideCount) {
-            // Fallback: clear all hidden slides
-            targetHidden.clear()
         }
 
         // Apply visibility changes
@@ -258,5 +320,18 @@ export class PresentationRuntime {
         for (const listener of this.visibilityListeners) {
             listener()
         }
+    }
+
+    private findVisibleSlide(start: number, direction: 1 | -1): number | null {
+        for (let index = start; index >= 0 && index < this.slideCount; index += direction) {
+            if (!this.isSlideEffectivelyHidden(index)) return index
+        }
+        return null
+    }
+
+    private navigateTo(destination: number | null): void {
+        if (destination === null || destination === this.currentIndex) return
+        this.currentIndex = destination
+        this.notify()
     }
 }

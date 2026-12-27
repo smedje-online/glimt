@@ -45,8 +45,10 @@ export const SHORTCUT_REGISTRY: ShortcutDefinition[] = [
   // Navigation — work in both presenter and presentation modes
   { actionId: 'navigate-next', keys: ['ArrowRight', 'PageDown', ' '], label: 'Next slide', category: 'Navigation', context: 'both' },
   { actionId: 'navigate-previous', keys: ['ArrowLeft', 'PageUp'], label: 'Previous slide', category: 'Navigation', context: 'both' },
-  { actionId: 'navigate-first', keys: ['Home'], label: 'First slide', category: 'Navigation', context: 'both' },
-  { actionId: 'navigate-last', keys: ['End'], label: 'Last slide', category: 'Navigation', context: 'both' },
+  { actionId: 'navigate-next-section', keys: ['ArrowDown'], label: 'Next section', category: 'Navigation', context: 'both' },
+  { actionId: 'navigate-previous-section', keys: ['ArrowUp'], label: 'Previous section', category: 'Navigation', context: 'both' },
+  { actionId: 'navigate-first', keys: ['Home'], label: 'First section', category: 'Navigation', context: 'both' },
+  { actionId: 'navigate-last', keys: ['End'], label: 'Last section', category: 'Navigation', context: 'both' },
   // Mode — actions available in both presenter and presentation modes
   { actionId: 'toggle-mode', keys: ['f', 'F'], label: 'Toggle Presentation Mode', category: 'Mode', context: 'both' },
   { actionId: 'toggle-overview', keys: ['o', 'O'], label: 'Toggle Slide Overview', category: 'Mode', context: 'presenter' },

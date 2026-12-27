@@ -54,13 +54,14 @@ describe('PresentationRuntime visibility', () => {
         expect(runtime.showSlide(5)).toBe(false)
     })
 
-    it('cannot hide the last visible slide', () => {
+    it('allows every slide to be hidden without moving the active index', () => {
         const runtime = new PresentationRuntime(3)
         runtime.hideSlide(0)
         runtime.hideSlide(1)
-        // Slide 2 is the last visible slide — cannot hide it
-        expect(runtime.hideSlide(2)).toBe(false)
-        expect(runtime.isSlideHidden(2)).toBe(false)
+        expect(runtime.hideSlide(2)).toBe(true)
+        expect(runtime.hiddenIndices).toEqual([0, 1, 2])
+        expect(runtime.activeIndex).toBe(0)
+        expect(runtime.getNextDestination()).toBeNull()
     })
 
     it('hiding the active slide preserves activeIndex', () => {
@@ -133,23 +134,12 @@ describe('PresentationRuntime visibility', () => {
         expect(listener).toHaveBeenCalledTimes(1) // No additional call
     })
 
-    it('hiding rejected slide does not fire visibility listener', () => {
+    it('hiding an invalid slide does not fire visibility listener', () => {
         const runtime = new PresentationRuntime(3)
         const listener = vi.fn()
         runtime.subscribeVisibility(listener)
 
-        // Try to hide out-of-range
         runtime.hideSlide(99)
-        expect(listener).not.toHaveBeenCalled()
-
-        // Hide slides 0 and 1, leaving only slide 2 visible
-        runtime.hideSlide(0)
-        listener.mockClear()
-        runtime.hideSlide(1)
-        listener.mockClear()
-
-        // Try to hide the last visible slide — should be rejected
-        runtime.hideSlide(2)
         expect(listener).not.toHaveBeenCalled()
     })
 
@@ -201,14 +191,14 @@ describe('PresentationRuntime visibility', () => {
         expect(runtime.hiddenIndices).toEqual([1])
     })
 
-    it('applyState ensures at least one slide remains visible', () => {
+    it('applyState preserves an all-hidden state', () => {
         const runtime = new PresentationRuntime(3)
 
-        // Try to hide all slides
         runtime.applyState([0, 1, 2], 0)
 
-        // All hidden slides should be cleared
-        expect(runtime.hiddenIndices).toEqual([])
+        expect(runtime.hiddenIndices).toEqual([0, 1, 2])
+        expect(runtime.activeIndex).toBe(0)
+        expect(runtime.isSlideEffectivelyHidden(0)).toBe(true)
     })
 
     it('applyState does not fire visibility listener when visibility unchanged', () => {
