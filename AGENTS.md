@@ -19,15 +19,15 @@ Glimt is **independent of Marp Core**. Marp inspired the project, but its former
 ## Product baseline and scope
 
 - The completed product baseline is **v0.3.0**, a functional experimental prototype, not a claim of public release.
-- For **v0.4 — Hierarchical Navigation & Fragments**, use the [revised design baseline, delivery plan and acceptance criteria](docs/design/v0.4.md) approved in 0.4B-DESIGN. Transitions & Animations follow in v0.5.
-- See [project status](STATUS.md) for approval gates, limitations and next action. The component notes below describe v0.3.0.
+- **v0.4 — Hierarchical Navigation & Fragments** is in progress. Lars accepted 0.4B R5 on 27 December 2026 with three non-blocking observations. Next: plan 0.4C within the existing [design, delivery plan and acceptance criteria](docs/design/v0.4.md). Transitions & Animations follow in v0.5.
+- See [project status](STATUS.md) for the accepted candidate, earlier decisions and limitations. The component notes below describe this branch through 0.4B.
 - Do not turn roadmap ideas into present-day defects or broaden a task without a concrete requirement.
 
 ## Project-specific architecture and constraints
 
 - **TypeScript**, **Vite**, **npm**, **Vitest**, vanilla HTML/CSS, and browser APIs; **WebStorm** is the primary IDE.
 - `markdown-it` parses Markdown. `MarkdownItRenderer` implements `SlideRenderer` and renders slide content; do not write a general-purpose Markdown parser.
-- `parseDocument` in `src/document.ts` interprets slide boundaries independently of the DOM and renderer. Strategies are `separator` (default), `heading` (default H2), and experimental `both`.
+- `parseDocument(source)` in `src/document.ts` uses top-level `---` thematic breaks, derives hierarchy and separates private fenced notes. HTML comments can be public. Pass `projectPublicSlides` output to views and use `renderPublicSlide` for structured rendering. Preserve [source and privacy boundaries](docs/architecture.md#accepted-04b-pipeline).
 - `PresentationRuntime` manages presentation state/navigation without depending on Markdown, DOM, or a server. `AudienceView` reflects runtime state in the audience display.
 - `main.ts` is the composition root for document parsing, rendering, runtime, views, and keyboard handling.
 - Preserve the separation between document interpretation, HTML rendering, presentation state, views, and any future server/build components. Verify current file locations and APIs before relying on this summary.

@@ -1,6 +1,6 @@
 # Getting started
 
-This guide covers the current local development workflow for Glimt v0.3.
+This guide covers local development on the branch with [0.4B completed](../STATUS.md#04b-acceptance).
 
 ## Requirements
 
@@ -34,15 +34,17 @@ Open the Presenter URL first, then use the **Start Presentation** dialog (`P` ke
 
 ## Edit the example presentation
 
-The example Markdown documents are in `src/demos/`. The app currently loads `09-slides-HTTP-API-glimt.md` through this import in `src/main.ts`:
+The example Markdown documents are in `src/demos/`. Both windows load **Introducing Glimt** through this import in `src/main.ts`:
 
 ```ts
-import markdown from './demos/09-slides-HTTP-API-glimt.md?raw'
+import markdown from './demos/introducing-glimt.md?raw'
 ```
 
-Vite's `?raw` import supplies the Markdown file as a string. Edit `09-slides-HTTP-API-glimt.md` to change the currently displayed presentation. To load another included demo, change the imported filename. This selection is made in TypeScript; there is no external presentation configuration file or browser-based file selector.
+Vite's `?raw` import supplies the Markdown file as a string. Edit `introducing-glimt.md` or change the import to another demo. There is no browser-based file selector.
 
-The current initialization configures slide separation in `src/main.ts` as `slideBreak: 'separator'`. The available strategies and their differences are described in [Markdown and slide boundaries](markdown.md).
+Separate slides with a top-level `---` thematic break. Leave a blank line before it after prose to avoid a Setext heading. Use [fenced notes](markdown.md#private-notes) for material to omit from public slides. HTML comments can appear on screen. Anyone with the source can read the notes.
+
+If startup fails, check the Presenter error for an empty document or the opening line of a nested or unclosed notes fence. A skipped heading rank produces a Presenter console warning and allows startup.
 
 ## Start a presentation
 
@@ -58,20 +60,22 @@ The current initialization configures slide separation in `src/main.ts` as `slid
 
 | Key | Action |
 |---|---|
-| `ArrowRight`, `PageDown`, or `Space` | Next slide |
-| `ArrowLeft` or `PageUp` | Previous slide |
-| `Home` | First slide |
-| `End` | Last slide |
+| `ArrowRight`, `PageDown`, or `Space` | Next visible slide in document order, including descendants |
+| `ArrowLeft` or `PageUp` | Previous visible slide in document order |
+| `ArrowDown` / `ArrowUp` | Next / previous visible section root, relative to the containing root |
+| `Home` / `End` | First / last visible section root |
 | `F` | Toggle Presentation Mode (fullscreen in Presenter window) |
 | `O` | Toggle Slide Overview |
 | `P` | Open/Close Audience View |
 | `Escape` | Close Slide Overview or return to Presenter Mode |
 
-Press `?` in the Presenter View header to open the **Keyboard Shortcuts Help** dialog, which shows all available shortcuts grouped by category.
+Navigation works in Presenter View and local Presentation Mode. The Presenter toolbar's Previous and Next buttons follow Left and Right. In Slide Overview, arrows move the grid selection; Enter visits the selected visible slide. Audience View follows the Presenter. Click `?` in the Presenter View header for **Keyboard Shortcuts Help**.
 
 ## Slide visibility and blackout
 
-From the Presenter View toolbar or Slide Overview, you can hide individual slides. Hidden slides trigger a black screen in the Audience View without changing the active slide index. Navigation automatically skips hidden slides. At least one slide must always remain visible.
+Hide a slide from the Presenter toolbar or Slide Overview to hide its entire subtree. A descendant you hide explicitly stays hidden when you show its parent again. Hiding the active slide or an ancestor keeps the position and blacks out Audience View and the local slide display. Presenter View retains the current preview.
+
+Navigation skips hidden destinations. If there is no eligible destination, the position stays put. You can hide every root. Return to Presenter View, press `O` and use **Show All** to clear every visibility flag. A normal blank slide remains visible on a white background.
 
 ## Browser recommendations
 
