@@ -19,7 +19,7 @@ Glimt is **independent of Marp Core**. Marp inspired the project, but its former
 ## Product baseline and scope
 
 - The completed product baseline is **v0.3.0**, a functional experimental prototype, not a claim of public release.
-- **v0.4 — Hierarchical Navigation & Fragments** is in progress. Lars accepted 0.4B R5 on 27 December 2026 with three non-blocking observations. Next: plan 0.4C within the existing [design, delivery plan and acceptance criteria](docs/design/v0.4.md). Transitions & Animations follow in v0.5.
+- **v0.4 — Hierarchical Navigation & Fragments** is in progress. Lars accepted 0.4B R5 on 27 December 2026 with three non-blocking observations. On 29 December 2026 Lars accepted the [0.4C design, delivery plan and acceptance criteria](docs/design/v0.4.md) through R2 as the authoritative baseline for Junie's implementation. Transitions & Animations follow in v0.5.
 - See [project status](STATUS.md) for the accepted candidate, earlier decisions and limitations. The component notes below describe this branch through 0.4B.
 - Do not turn roadmap ideas into present-day defects or broaden a task without a concrete requirement.
 

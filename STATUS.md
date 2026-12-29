@@ -5,6 +5,7 @@
 - **Completed product baseline:** v0.3.0 — a functional experimental prototype, not a claim of public release.
 - **0.4B-DESIGN-R1 — Completed.** The accepted [design](docs/design/v0.4.md) incorporates Lars's decisions NM.1–NM.12 and ARCH-01–ARCH-05. Transitions & Animations follow in v0.5; see the [roadmap](docs/project-foundation.md#8-development-roadmap).
 - **v0.4 in progress.** [0.4B — Document Model & Hierarchical Navigation](#04b-acceptance) is implemented and accepted on this branch. v0.3.0 remains the last completed version. No release is authorized.
+- **[0.4C-DESIGN — Completed](#04c-design-acceptance).** The accepted [design, delivery plan and acceptance criteria](docs/design/v0.4.md) are the authoritative baseline for Junie's 0.4C implementation. Local fragments remain planned.
 - **Privacy:** Glimt excludes recognized [fenced notes](docs/markdown.md#private-notes) from public output. Both windows load the source. HTML comments can appear publicly.
 
 ## Product Owner Acceptance
@@ -39,6 +40,19 @@ Earlier reviews stand. The initial implementation and R1 through R4 received **C
 
 Process feedback: the independent whitespace case and the R4/R5 regression comparisons provide examples for existing shared backlog entries DP-IMP-002 and DP-IMP-004.
 
+### 0.4C-DESIGN acceptance
+
+**Completed — 29 December 2026.** Lars Nysom, Product Owner, accepted 0.4C-DESIGN, including R1 and R2. Acceptance covers documentation only. All observations from the independent ChatGPT design reviews have been addressed.
+
+| Assignment | Independent ChatGPT review |
+|---|---|
+| [Original](assignments/Glimt-0.4C-DESIGN-OpenCode.md) | Approved with observations |
+| [R1](assignments/Glimt-0.4C-DESIGN-R1-OpenCode.md) | Approved with observations |
+| [R2](assignments/Glimt-0.4C-DESIGN-R2-OpenCode.md) | Approved — 0 findings |
+
+- Accepted R2 archive: `review/0.4C-DESIGN/R2/Glimt-0.4C-DESIGN-R2.zip`
+- SHA-256: `3a15cf04433749a075cd3c83a3da0f80b80fdb6f502122f5ceb9eb4bf051555d`
+
 ## Relevant limitations
 
 - The app loads a hardcoded Markdown import; general file loading is not implemented.
@@ -56,4 +70,4 @@ The current user interface is in English, while the shared Smedje default for us
 
 ## Next activities
 
-Plan 0.4C within the existing [delivery plan](docs/design/v0.4.md#delivery-plan) and [acceptance criteria](docs/design/v0.4.md#decision-matrix): definition input, validation, public-only resolution, step navigation, per-slide progress, resets and static layout. New synchronization and recovery belong to 0.4D.
+**0.4C implementation:** one [Extended Junie assignment](docs/design/v0.4.md#fragment-implementation-plan) with two internal checkpoints and [shared acceptance cases](docs/design/v0.4.md#fragment-acceptance-cases). In C, only zero-step plans participate in Audience synchronization. A previous Audience window may retain old content. D removes the [temporary restriction](docs/design/v0.4.md#synchronization) with fragment synchronization.

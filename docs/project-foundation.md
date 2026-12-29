@@ -1,6 +1,6 @@
 # Glimt — Project Foundation and Working Instructions
 
-**Revision:** 27 December 2026 — 0.4B completed within v0.4
+**Revision:** 29 December 2026 — 0.4B completed within v0.4; 0.4C design accepted
 **Status:** Functional prototype with Presenter View and Audience View synchronization; no public release
 **Project:** Glimt
 **Working tagline:** *Present freely.*
@@ -178,7 +178,7 @@ Milestones indicate direction, not release commitments.
 | **0.1** | Markdown parsing, rendering, and runtime | **Functionally achieved:** Markdown → slides → HTML → navigation; tests and documentation |
 | **0.2** | Presenter View and synchronization | **Functionally achieved:** Presenter View, Audience View, `BroadcastChannel` synchronization, slide visibility, blackout, and overflow detection |
 | **0.3** | Presenter toolbar, slide overview, and presentation controls | **Functionally achieved:** Toolbar, Slide Overview, Keyboard Shortcuts Help, Presentation Mode, Start Presentation display selection, and Audience fullscreen |
-| **0.4** | Hierarchical Navigation & Fragments | In progress. 0.4B completed 27 December 2026; next: plan [0.4C](design/v0.4.md#delivery-plan) |
+| **0.4** | Hierarchical Navigation & Fragments | In progress. 0.4B completed 27 December 2026; [0.4C design](design/v0.4.md#delivery-plan) accepted 29 December 2026 |
 | **0.5** | Transitions & Animations | Planned motion between slides and reveal states |
 | Later (formerly 0.5) | Themes and advanced layouts | CSS-based themes and layout options |
 | Later (formerly 0.6) | CLI, local server, and offline HTML | `present` and `build` with portable execution |
@@ -254,7 +254,7 @@ Update relevant documentation alongside significant code changes. Describe curre
 
 ## 12. Next actions
 
-See [project status](../STATUS.md) for acceptance history and open observations. Plan 0.4C within the existing [delivery scope](design/v0.4.md#delivery-plan).
+See [project status](../STATUS.md) for acceptance history. Next: [0.4C implementation](design/v0.4.md#fragment-implementation-plan).
 
 ---
 

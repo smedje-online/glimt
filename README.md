@@ -41,7 +41,7 @@ Glimt uses TypeScript, Vite, `markdown-it` for Markdown parsing and rendering, V
 
 Glimt is developed through small, testable milestones. Planned work includes:
 
-- **v0.4** — [Hierarchical Navigation & Fragments](docs/design/v0.4.md) is in progress. Next: plan 0.4C.
+- **v0.4** — [Hierarchical Navigation & Fragments](docs/design/v0.4.md) is in progress. The 0.4C fragment design is accepted; implementation is next.
 - **v0.5** — Transitions & Animations
 - Later, in order: Themes and advanced layouts (formerly v0.5), then CLI, local server, and offline HTML distribution (formerly v0.6). Revised numbers await owner approval.
 
