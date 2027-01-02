@@ -1,0 +1,5 @@
+source: deck.md
+slides:
+  "1":
+    fragments:
+      - showEach: lists.items

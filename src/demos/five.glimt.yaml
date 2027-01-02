@@ -1,0 +1,5 @@
+source: five.md
+slides:
+  "2":
+    fragments:
+      - showEach: list.items

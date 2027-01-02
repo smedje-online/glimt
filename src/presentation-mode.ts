@@ -26,6 +26,7 @@ import { PresenterView } from './presenter-view'
 import { AudienceView } from './audience-view'
 import { AudienceWindowOpener } from './audience-window-opener'
 import type { PlacementSelection } from './start-presentation-dialog'
+import type { FragmentPlan } from './fragment-resolution'
 import { ConsoleOverflowReporter, MultiReporter, OverflowChecker, OverflowResultStore } from './overflow'
 import { SHORTCUT_REGISTRY, matchesShortcut } from './keyboard-shortcuts'
 
@@ -45,6 +46,9 @@ export class PresentationModeCoordinator {
     private readonly slides: PublicSlide[]
     private readonly renderer: SlideRenderer
     private readonly slidesHtml: string
+    private readonly fragmentSlidesHtml: string
+    private readonly fragmentPlans: readonly FragmentPlan[]
+    private readonly hasActiveFragmentPlayback: boolean
 
     private currentMode: DisplayMode = 'presenter'
     private presenterView: PresenterView | null = null
@@ -65,13 +69,18 @@ export class PresentationModeCoordinator {
         runtime: PresentationRuntime,
         slides: PublicSlide[],
         renderer: SlideRenderer,
-        slidesHtml: string
+        slidesHtml: string,
+        fragmentPlans: readonly FragmentPlan[] = [],
+        fragmentSlidesHtml = slidesHtml
     ) {
         this.container = container
         this.runtime = runtime
         this.slides = slides
         this.renderer = renderer
         this.slidesHtml = slidesHtml
+        this.fragmentSlidesHtml = fragmentSlidesHtml
+        this.fragmentPlans = fragmentPlans
+        this.hasActiveFragmentPlayback = fragmentPlans.some(plan => plan.groups.length > 0)
 
         // Initialize overflow result store and wire it with the console reporter
         this.overflowResultStore = new OverflowResultStore()
@@ -129,6 +138,10 @@ export class PresentationModeCoordinator {
      * This matches the toolbar button behavior exactly.
      */
     toggleAudienceView(): void {
+        if (this.hasActiveFragmentPlayback) {
+            this.presenterView?.showFragmentAudienceNotice()
+            return
+        }
         if (this.audienceOpener.isOpen()) {
             this.closeAudienceView()
         } else {
@@ -219,6 +232,10 @@ export class PresentationModeCoordinator {
             this.renderer,
             this.overflowResultStore,
             (selection?: PlacementSelection) => {
+                if (this.hasActiveFragmentPlayback) {
+                    this.presenterView?.showFragmentAudienceNotice()
+                    return
+                }
                 // onOpenAudience callback — delegates to the coordinator's opener
                 // If the audience window is already open, reuse it.
                 // Otherwise, open with the selected screen placement.
@@ -232,7 +249,8 @@ export class PresentationModeCoordinator {
             () => {
                 // onCloseAudience callback — close the managed window
                 this.closeAudienceView()
-            }
+            },
+            !this.hasActiveFragmentPlayback
         )
 
         // Sync audience view state from the opener, which survives mode transitions.
@@ -247,7 +265,7 @@ export class PresentationModeCoordinator {
         this.container.innerHTML = `
       <main id="presentation">
         <div id="slides">
-          ${this.slidesHtml}
+          ${this.hasActiveFragmentPlayback ? this.fragmentSlidesHtml : this.slidesHtml}
         </div>
       </main>
       <div id="status"></div>
@@ -261,7 +279,8 @@ export class PresentationModeCoordinator {
         this.audienceView = new AudienceView(
             this.runtime,
             slideContainer,
-            statusElement
+            statusElement,
+            this.fragmentPlans
         )
     }
 

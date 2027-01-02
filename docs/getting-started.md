@@ -1,6 +1,6 @@
 # Getting started
 
-This guide covers local development on the branch with [0.4B completed](../STATUS.md#04b-acceptance).
+This guide covers local development through [0.4C](../STATUS.md#04c-acceptance).
 
 ## Requirements
 
@@ -22,25 +22,23 @@ The project also provides `npm test` to run the Vitest suite, `npx playwright te
 
 ## Roles and URLs
 
-Glimt uses query parameters to determine the display role:
+Append a query to the Vite URL. Presenter is the default role (`role=presenter`).
 
 | URL | Role | Description |
 |---|---|---|
-| `http://localhost:5173/` (default) | Presenter | Full Presenter View with keyboard navigation and sync |
-| `http://localhost:5173/?role=presenter` | Presenter | Same as default — explicit Presenter View |
-| `http://localhost:5173/?role=audience` | Audience | Read-only slide display, follows the Presenter |
+| `/` | Presenter | Introducing Glimt with its sibling definition |
+| `/?presentation=five.md` | Presenter | Press `F`, then Right to reach slide 2. Right reveals A then B on successive presses. Left reverses them. |
+| `/?presentation=course/deck.md&definition=variants/alt.yaml` | Presenter | Use an explicit definition in place of the sibling |
+| `/?plain` | Presenter | Introducing Glimt without any definition |
+| `/?plain&role=audience` | Audience | Read-only follower for the same plain deck |
 
-Open the Presenter URL first, then use the **Start Presentation** dialog (`P` key or toolbar button) to open a synchronized Audience View on a second display.
+`presentation` and `definition` are paths relative to the bundled `src/demos/` collection. Stay within that collection. Supply each parameter once at most. Missing explicit files, empty paths, repeated options, a nonempty `plain` value or combining `plain` with `definition` block startup. `plain` bypasses YAML only.
+
+**Temporary restriction (C.16, C.19):** One effective step anywhere in the deck, even on a hidden or fully revealed slide, makes playback local only. Presenter explains the restriction when you try to open Audience. Neither role sends or receives synchronization state; a direct Audience URL displays no presentation content. An older Audience window may keep showing its last slide. Zero-step decks retain normal synchronization.
 
 ## Edit the example presentation
 
-The example Markdown documents are in `src/demos/`. Both windows load **Introducing Glimt** through this import in `src/main.ts`:
-
-```ts
-import markdown from './demos/introducing-glimt.md?raw'
-```
-
-Vite's `?raw` import supplies the Markdown file as a string. Edit `introducing-glimt.md` or change the import to another demo. There is no browser-based file selector.
+Edit `src/demos/introducing-glimt.md` and its [optional YAML definition](markdown.md#external-fragment-definitions). Vite bundles Markdown and YAML files. There is no browser-based file selector.
 
 Separate slides with a top-level `---` thematic break. Leave a blank line before it after prose to avoid a Setext heading. Use [fenced notes](markdown.md#private-notes) for material to omit from public slides. HTML comments can appear on screen. Anyone with the source can read the notes.
 
@@ -48,7 +46,7 @@ If startup fails, check the Presenter error for an empty document or the opening
 
 ## Start a presentation
 
-1. Open the Presenter View (default URL).
+1. For a separate Audience window, open Presenter with `?plain` or another zero-step selection.
 2. Press `P` or click the **Open Audience View** button (monitor icon) in the toolbar.
 3. The **Start Presentation** dialog appears:
    - **Automatic placement** (Chromium): Select a target display from the list.
@@ -60,8 +58,8 @@ If startup fails, check the Presenter error for an empty document or the opening
 
 | Key | Action |
 |---|---|
-| `ArrowRight`, `PageDown`, or `Space` | Next visible slide in document order, including descendants |
-| `ArrowLeft` or `PageUp` | Previous visible slide in document order |
+| `ArrowRight`, `PageDown`, or `Space` | Reveal one group, then when exhausted visit the next visible slide |
+| `ArrowLeft` or `PageUp` | Reverse one group, then at step zero visit the previous visible slide |
 | `ArrowDown` / `ArrowUp` | Next / previous visible section root, relative to the containing root |
 | `Home` / `End` | First / last visible section root |
 | `F` | Toggle Presentation Mode (fullscreen in Presenter window) |
@@ -70,6 +68,8 @@ If startup fails, check the Presenter error for an empty document or the opening
 | `Escape` | Close Slide Overview or return to Presenter Mode |
 
 Navigation works in Presenter View and local Presentation Mode. The Presenter toolbar's Previous and Next buttons follow Left and Right. In Slide Overview, arrows move the grid selection; Enter visits the selected visible slide. Audience View follows the Presenter. Click `?` in the Presenter View header for **Keyboard Shortcuts Help**.
+
+Press `F` to see fragment playback. Presenter previews and Overview show complete content. Section jumps and Overview visits retain each slide's progress in memory. Home moves to the first visible root without resetting progress. Blackout preserves steps; navigation while blacked out skips hidden slides without stepping through them.
 
 ## Slide visibility and blackout
 

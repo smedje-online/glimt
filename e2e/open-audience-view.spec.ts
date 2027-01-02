@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 
 test.describe('Open Audience View (v0.3D.2B)', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/?role=presenter')
+    await page.goto('/?role=presenter&plain')
     await page.waitForSelector('#presenter-view', { timeout: 10000 })
   })
 

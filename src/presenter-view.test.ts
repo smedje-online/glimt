@@ -153,6 +153,26 @@ describe('PresenterView scaling', () => {
         pv.dispose()
     })
 
+    it('does not re-render complete Presenter previews while fragment progress changes', () => {
+        runtime = new PresentationRuntime(slides.length, undefined, [2, 0])
+        const render = vi.spyOn(renderer, 'render')
+        const pv = new PresenterView(container, runtime, slides, renderer, null, () => {}, () => {})
+        const currentPreview = container.querySelector('.pv-current-preview .pv-slide-content')
+        const nextPreview = container.querySelector('.pv-next-preview .pv-slide-content')
+        const renderCount = render.mock.calls.length
+
+        runtime.next()
+        runtime.next()
+
+        expect(render).toHaveBeenCalledTimes(renderCount)
+        expect(container.querySelector('.pv-current-preview .pv-slide-content')).toBe(currentPreview)
+        expect(container.querySelector('.pv-next-preview .pv-slide-content')).toBe(nextPreview)
+        expect(currentPreview?.textContent).toContain('Slide 1')
+        expect(nextPreview?.textContent).toContain('Slide 2')
+
+        pv.dispose()
+    })
+
     it('scaling is idempotent — repeated calls produce same scale', () => {
         const pv = new PresenterView(container, runtime, slides, renderer, null, () => {}, () => {})
 

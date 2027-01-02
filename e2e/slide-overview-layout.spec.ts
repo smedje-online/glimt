@@ -4,7 +4,7 @@ test.describe('Slide Overview thumbnail layout', () => {
   test.beforeEach(async ({ page }) => {
     // The app uses a hardcoded demo markdown file (~29 slides with --- separators).
     // Navigate to presenter view and wait for it to load.
-    await page.goto('/?role=presenter')
+    await page.goto('/?role=presenter&plain')
     await page.waitForSelector('#presenter-view', { timeout: 10000 })
   })
 
@@ -90,7 +90,7 @@ test.describe('Slide Overview thumbnail layout', () => {
     // definitely don't all fit in view. Set it before navigation so the page
     // renders at the reduced size from the start.
     await page.setViewportSize({ width: 1280, height: 540 })
-    await page.goto('/?role=presenter')
+    await page.goto('/?role=presenter&plain')
     await page.waitForSelector('#presenter-view', { timeout: 10000 })
     await page.keyboard.press('O')
     await page.waitForSelector('.so-overlay', { timeout: 5000 })

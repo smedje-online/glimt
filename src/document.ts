@@ -1,5 +1,6 @@
 
 import MarkdownIt from 'markdown-it'
+import { buildPublicTargets, type PublicTarget } from './public-structure'
 
 type MarkdownItParser = InstanceType<typeof MarkdownIt>
 type MarkdownToken = ReturnType<MarkdownItParser['parse']>[number]
@@ -19,7 +20,7 @@ interface SlideSegment {
     startLine: number
     endLine: number
     blocks: MarkdownToken[]
-    publicTokens: MarkdownToken[]
+    publicBlocks: PublicMarkdownBlocks
     hasNonWhitespaceSource: boolean
     notes: PrivateNote[]
     noteRanges: NoteRange[]
@@ -47,6 +48,7 @@ export interface PublicSlide {
 
 export interface PublicMarkdownBlocks {
     readonly tokens: readonly MarkdownToken[]
+    readonly targets: readonly PublicTarget[]
 }
 
 export interface Slide extends PublicSlide {
@@ -107,7 +109,7 @@ function createSegment(startLine: number): SlideSegment {
         startLine,
         endLine: startLine,
         blocks: [],
-        publicTokens: [],
+        publicBlocks: { tokens: [], targets: [] },
         hasNonWhitespaceSource: false,
         notes: [],
         noteRanges: []
@@ -164,13 +166,14 @@ function sanitizePublicToken(token: MarkdownToken): MarkdownToken {
     return token
 }
 
-function publicTokensFor(segment: SlideSegment, lines: readonly string[], parser: MarkdownItParser): MarkdownToken[] {
+function publicBlocksFor(segment: SlideSegment, lines: readonly string[], parser: MarkdownItParser): PublicMarkdownBlocks {
     const source = lines.slice(segment.startLine, segment.endLine).join('\n')
     const privateOpeners = new Set(segment.noteRanges.map(range => range.startLine - segment.startLine))
 
-    return parser.parse(source, {}).filter(token =>
+    const tokens = parser.parse(source, {}).filter(token =>
         token.type !== 'fence' || token.level !== 0 || !token.map || !privateOpeners.has(token.map[0])
     ).map(sanitizePublicToken)
+    return { tokens, targets: buildPublicTargets(tokens) }
 }
 
 function segmentHasNonWhitespaceSource(segment: SlideSegment, lines: readonly string[]): boolean {
@@ -272,7 +275,7 @@ export function parseDocument(source: string): PresentationDocument {
     for (const candidate of segments) {
         candidate.hasNonWhitespaceSource = segmentHasNonWhitespaceSource(candidate, lines)
         candidate.markdown = publicMarkdownFor(candidate, lines)
-        candidate.publicTokens = candidate.hasNonWhitespaceSource ? publicTokensFor(candidate, lines, parser) : []
+        candidate.publicBlocks = candidate.hasNonWhitespaceSource ? publicBlocksFor(candidate, lines, parser) : { tokens: [], targets: [] }
     }
     const hasContent = (candidate: SlideSegment) => candidate.hasNonWhitespaceSource || candidate.notes.length > 0
     const firstContent = segments.findIndex(hasContent)
@@ -325,7 +328,7 @@ export function parseDocument(source: string): PresentationDocument {
             reference,
             markdown,
             renderedMarkdown: markdown,
-            blocks: { tokens: candidate.publicTokens },
+            blocks: candidate.publicBlocks,
             notes: candidate.notes
         }
         slides.push(slide)

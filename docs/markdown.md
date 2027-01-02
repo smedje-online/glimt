@@ -1,6 +1,30 @@
 # Markdown and slide boundaries
 
-This guide describes [0.4B on this branch](../STATUS.md#04b-acceptance). The configurable splitting strategies from v0.3.0 have been retired.
+This guide describes [0.4C on this branch](../STATUS.md#04c-acceptance). The configurable splitting strategies from v0.3.0 have been retired.
+
+## External fragment definitions
+
+Keep the Markdown independent. For `five.md`, Glimt discovers `five.glimt.yaml` beside it unless you [override or bypass discovery](getting-started.md#roles-and-urls). With no sibling, all content starts visible. The bundled example reads:
+
+```yaml
+source: five.md
+slides:
+  "2":
+    fragments:
+      - showEach: list.items
+```
+
+`source` must resolve from the YAML file's directory to the selected Markdown file. Quote logical slide references such as `"2.10"` to keep them strings. Positive components and indices ignore leading zeros. Hidden slides keep their references.
+
+Selectors follow direct public children, one dot-separated level at a time. Use `heading`, `paragraph`, `list`, `item`, `code`, `image`, `quote`, `table` or their regular plurals. Singular defaults to the first match; `lists.item[2]` takes each peer list's second item. Plurals take no index. Private notes never count. A lone image, optionally linked, counts as an image instead of a paragraph. Inline spans and individual code lines cannot be selected.
+
+`show: [heading, paragraph]` reveals both together. `showEach: [code, list.items]` gives one step for the first code block and one per item, in document order. Entries and selector sequences follow YAML order. Unselected content starts visible unless an ancestor hides it. Explicitly scheduled descendants can appear later. Layout reserves their space throughout.
+
+### Validation and local recovery
+
+Presenter reports blocking errors for invalid YAML, duplicate keys anywhere, missing or mismatched source, invalid or duplicate normalized references, and malformed applicable configurations (including unknown properties, actions or selectors). Each fragment needs exactly one action with a selector or nonempty selector sequence. Absent slide references warn and skip the entire value after key validation. An omitted or empty fragment sequence gives zero steps.
+
+Unmatched valid selectors warn. The first occurrence of a target wins; redundant ancestors adding no content are removed before checking order. If a child would still appear before a hidden ancestor, Glimt warns and removes reveals from the smallest affected list, quote or mixed container. The subtree still follows surviving outer visibility. Independent targets retain their grouping and order. Empty steps disappear. See the [validation matrix](design/v0.4.md#validation).
 
 > **Do not put secrets in HTML comments.** `<!-- text -->` and its contents can appear on screen. Raw HTML is disabled, but this syntax does not hide text or prevent Markdown from affecting slide boundaries and rank.
 

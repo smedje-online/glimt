@@ -1,0 +1,5 @@
+source: ../course/./deck.md
+slides:
+  "1":
+    fragments:
+      - show: heading

@@ -3,7 +3,7 @@ import { startFixtureServer } from './fixture-server'
 
 test.describe('v0.4 hierarchical navigation', () => {
   test('uses the committed demo hierarchy for slide, section, Home and End movement', async ({ page }) => {
-    await page.goto('/?role=presenter')
+    await page.goto('/?role=presenter&plain')
     await page.waitForSelector('#presenter-view', { timeout: 10000 })
     await expect(page.locator('.pv-progress-text')).toHaveText('1 / 19')
 
@@ -73,7 +73,7 @@ test.describe('v0.4 hierarchical navigation', () => {
       await page.route(/\/src\/demos\/introducing-glimt\.md\?.*raw/, route =>
         route.fulfill({ contentType: 'text/javascript', body: `export default ${JSON.stringify(markdown)}` })
       )
-      await page.goto(`${fixtureServer.url}/?role=presenter`)
+      await page.goto(`${fixtureServer.url}/?role=presenter&plain`)
       await page.waitForSelector('#presenter-view', { timeout: 10000 })
 
       await page.keyboard.press('O')
@@ -103,7 +103,7 @@ test.describe('v0.4 hierarchical navigation', () => {
   })
 
   test('Up from root 4 selects root 2 when roots 1 and 3 are hidden', async ({ page }) => {
-    await page.goto('/?role=presenter')
+    await page.goto('/?role=presenter&plain')
     await page.waitForSelector('#presenter-view', { timeout: 10000 })
     await page.keyboard.press('O')
     const overview = page.locator('#slide-overview')
@@ -131,7 +131,7 @@ test.describe('v0.4 hierarchical navigation', () => {
       await page.route(/\/src\/demos\/introducing-glimt\.md\?.*raw/, route =>
         route.fulfill({ contentType: 'text/javascript', body: `export default ${JSON.stringify(markdown)}` })
       )
-      await page.goto(`${fixtureServer.url}/?role=presenter`)
+      await page.goto(`${fixtureServer.url}/?role=presenter&plain`)
       await page.waitForSelector('#presenter-view', { timeout: 10000 })
 
       const progress = page.locator('.pv-progress-text')
@@ -193,8 +193,8 @@ test.describe('v0.4 hierarchical navigation', () => {
     const audience = await context.newPage()
 
     try {
-      await presenter.goto(`${fixtureServer.url}/?role=presenter`)
-      await audience.goto(`${fixtureServer.url}/?role=audience`)
+      await presenter.goto(`${fixtureServer.url}/?role=presenter&plain`)
+      await audience.goto(`${fixtureServer.url}/?role=audience&plain`)
       await expect(presenter.locator('.pv-overflow-summary')).toContainText('overflow')
       expect(servedFixtures).toBe(2)
 
@@ -256,7 +256,7 @@ test.describe('v0.4 hierarchical navigation', () => {
   })
 
   test('keeps all four arrow keys in the Overview grid', async ({ page }) => {
-    await page.goto('/?role=presenter')
+    await page.goto('/?role=presenter&plain')
     await page.waitForSelector('#presenter-view', { timeout: 10000 })
     await page.keyboard.press('O')
     const overview = page.locator('#slide-overview')
@@ -277,7 +277,7 @@ test.describe('v0.4 hierarchical navigation', () => {
   })
 
   test('keeps local Presentation mode on the same document-order and section policy', async ({ page }) => {
-    await page.goto('/?role=presenter')
+    await page.goto('/?role=presenter&plain')
     await page.waitForSelector('#presenter-view', { timeout: 10000 })
     await page.keyboard.press('F')
     await page.waitForSelector('#presentation', { timeout: 5000 })
@@ -302,12 +302,12 @@ test.describe('v0.4 hierarchical navigation', () => {
   })
 
   test('blackouts and recovers across Presenter and Audience windows, including all-hidden state', async ({ page, context }) => {
-    await page.goto('/?role=presenter')
+    await page.goto('/?role=presenter&plain')
     await page.waitForSelector('#presenter-view', { timeout: 10000 })
     const audience = await context.newPage()
     const audienceConsole: string[] = []
     audience.on('console', message => audienceConsole.push(message.text()))
-    await audience.goto('/?role=audience')
+    await audience.goto('/?role=audience&plain')
     await expect(audience.locator('#status')).toHaveText('1 / 19')
 
     await page.keyboard.press('O')
