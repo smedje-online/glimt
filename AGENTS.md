@@ -47,3 +47,17 @@ Glimt is **independent of Marp Core**. Marp inspired the project, but its former
 - Keep changes small, understandable, reviewable, and testable. Avoid unrelated refactoring, speculative abstractions, premature optimization, and dependencies without a concrete need.
 - Keep the developer in control of product direction, architectural decisions, scope, commits, and releases. Do not commit, push, merge, tag, or release unless explicitly requested.
 - For reviews, distinguish evidence from assumptions and cite relevant files. Independent review and product-owner acceptance remain separate from implementation completion.
+
+## Anslag Verification Pilot
+
+- Before implementation or verification, inspect repository status and confirm the applicable baseline specified by the current assignment. Distinguish expected working changes from unexpected changes; resolve unexpected changes with the product owner before proceeding.
+- During ANS-PILOT-01, verify the local Anslag executable against the pin in the assignment; do not install or update Anslag.
+- Configured checks execute project commands with the user's permissions; Anslag is not a sandbox. The product owner alone reviews the configuration and runs `anslag trust` from the Glimt root. Assistants must not run `trust`, use `--trust-once`, or change trust records.
+- After authorization, run these checks in order and proceed only when each succeeds:
+  1. `anslag verify --only test`
+  2. `anslag verify --only build`
+  3. `anslag verify --only chromium`
+- Use `--force` for an affected check when dependencies, environment or other relevant unobserved inputs change, or when evidence applicability is uncertain. Anslag does not fingerprint all interpreters or installed dependencies.
+- Require a successful fresh build before Chromium; do not rely on earlier build evidence to supply `dist`. Immediately before Chromium, confirm preview port `4173` is free. Do not stop another user's server.
+- Keep Anslag evidence and review material local under Git-ignored `review/anslag/`. Record actual outcomes, durations and run IDs in the handoff. Preserve direct fallbacks: `npm test`, `npm run build`, and `npx --no-install playwright test --project=chromium`.
+- Prepare one local named review with the original assignment and existing evidence; do not publish duplicates or rerun checks for review preparation. OpenCode independently validates the exact review ID and inspects the diff and evidence. The product owner alone accepts the iteration.

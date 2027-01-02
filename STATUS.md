@@ -5,7 +5,8 @@
 - **Completed product baseline:** v0.3.0 — a functional experimental prototype, not a claim of public release.
 - **0.4B-DESIGN-R1 — Completed.** The accepted [design](docs/design/v0.4.md) incorporates Lars's decisions NM.1–NM.12 and ARCH-01–ARCH-05. Transitions & Animations follow in v0.5; see the [roadmap](docs/project-foundation.md#8-development-roadmap).
 - **v0.4 in progress.** [0.4B — Document Model & Hierarchical Navigation](#04b-acceptance) is implemented and accepted on this branch. v0.3.0 remains the last completed version. No release is authorized.
-- **[0.4C — Completed](#04c-acceptance).** Local fragments are accepted against the [design through R2](#04c-design-acceptance). Next: 0.4D — Synchronization & Recovery planning.
+- **[0.4C — Completed](#04c-acceptance).** Local fragments are accepted against the [design through R2](#04c-design-acceptance).
+- **[ANS-PILOT-01 — Completed](#ans-pilot-01-acceptance).** Next: [0.4D — Synchronization & Recovery planning](#next-activities) using Anslag as the development automation pilot.
 - **Privacy:** Glimt excludes recognized [fenced notes](docs/markdown.md#private-notes) from public output. Both windows load the source. HTML comments can appear publicly.
 
 ## Product Owner Acceptance
@@ -76,6 +77,19 @@ Consider each explicitly during planning. OBS-01 reaffirms approved scope. OBS-0
 - **OBS-02:** Prefer consistent sequential numbering in Presenter and Overview, with a subdued hierarchical reference centered below each thumbnail. Keep logical references for YAML.
 - **OBS-03:** Disable Show All only when no slides are hidden. Keep it available even when every slide is hidden.
 - **OBS-04:** Consider a Home button immediately before Previous in the Presenter toolbar, using Home-key semantics. Keep Home distinct from Restart Presentation.
+
+### ANS-PILOT-01 acceptance
+
+**Completed — 2 January 2027.** Lars Nysom, Product Owner, formally accepted R0, including OpenCode's independent recommendation **Approved with observations** and the evidence limitations below. Junie implemented the [original assignment](assignments/Glimt-ANS-PILOT-01-Junie.md) through [anslag.yaml](anslag.yaml) and [pilot instructions](AGENTS.md#anslag-verification-pilot). The direct npm and Playwright workflow remains available.
+
+- Accepted review: `review-ans-pilot-01--gbfyvuwmazwux7yatgf5e5r7ot` on `feature/ans-pilot-01`, Glimt baseline `82785e3d551a2e4ae1bbafc7f9f2582a609d689b`.
+- Pinned Anslag revision: `6cb9057c630916021df7d6e912db3041fd51e9d3`.
+- Verification: 927 Vitest tests passed. A second check reused the original execution in 26 ms. A fresh build succeeded and all 89 Chromium tests passed. Reuse was disabled for both build and Chromium.
+- OpenCode validated the exact review ID and inspected the candidate, diff, manifests and logs without repeating project tests. The local report `review/ANS-PILOT-01/opencode-review-R0/review.md` records the execution and reuse IDs.
+
+**Accepted evidence limitations (DP-IMP-006).** The retained evidence could not independently establish the clean starting tree, who authorized the configuration, the temporary invalidation probe's status changes or the separate port 4173 preflight. Source inspection supported invalidation, and the Chromium log showed preview startup.
+
+**Pilot feedback identified for transfer to Anslag:** PF-001 — Executable consistency semantics; PF-002 — Historical verification limitations; PF-003 — Independent review without repeated tests; PF-004 — Verification evidence reuse.
 
 ## Relevant limitations
 
