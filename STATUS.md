@@ -5,7 +5,7 @@
 - **Completed product baseline:** v0.3.0 — a functional experimental prototype, not a claim of public release.
 - **0.4B-DESIGN-R1 — Completed.** The accepted [design](docs/design/v0.4.md) incorporates Lars's decisions NM.1–NM.12 and ARCH-01–ARCH-05. Transitions & Animations follow in v0.5; see the [roadmap](docs/project-foundation.md#8-development-roadmap).
 - **v0.4 in progress.** [0.4B — Document Model & Hierarchical Navigation](#04b-acceptance) is implemented and accepted on this branch. v0.3.0 remains the last completed version. No release is authorized.
-- **[0.4C-DESIGN — Completed](#04c-design-acceptance).** The accepted [design, delivery plan and acceptance criteria](docs/design/v0.4.md) are the authoritative baseline for Junie's 0.4C implementation. Local fragments remain planned.
+- **[0.4C — Completed](#04c-acceptance).** Local fragments are accepted against the [design through R2](#04c-design-acceptance). Next: 0.4D — Synchronization & Recovery planning.
 - **Privacy:** Glimt excludes recognized [fenced notes](docs/markdown.md#private-notes) from public output. Both windows load the source. HTML comments can appear publicly.
 
 ## Product Owner Acceptance
@@ -53,9 +53,33 @@ Process feedback: the independent whitespace case and the R4/R5 regression compa
 - Accepted R2 archive: `review/0.4C-DESIGN/R2/Glimt-0.4C-DESIGN-R2.zip`
 - SHA-256: `3a15cf04433749a075cd3c83a3da0f80b80fdb6f502122f5ceb9eb4bf051555d`
 
+### 0.4C acceptance
+
+**Completed — 2 January 2027.** Lars Nysom, Product Owner, formally accepted the uncommitted R4 candidate on `feature/0.4c-fragments` over `6b7542714042ea5f4c22151fd754a2271abf5b84`.
+
+- Accepted archive: `review/0.4C/R4/Glimt-0.4C-R4.zip`, SHA-256 `b9749471ab3baf49f22dab6b192bad3a2e721664d17a76c787281bb9eab7aeba`.
+- Independent OpenCode reviews: original **Changes requested**; R1 **Changes requested**; R2 **Changes requested**; R3 **Changes requested**; R4 **Approved**. All eight original findings are closed. Final report: `review/0.4C/opencode-review-R4/report.md`. Evidence remains local and Git-ignored.
+- The [implementation assignment](assignments/Glimt-0.4C-Junie.md) preserves `review/0.4C/ASSIGNMENT.md` verbatim. Each R1–R4 folder contains `REMEDIATION-REPORT.md`. Original remediation assignments were unavailable and have not been reconstructed.
+- The implementer missed the required initial working-tree check. Lars authorized continuing with the existing uncommitted direct `yaml@2.9.1` dependency in `package.json` and `package-lock.json` and untracked `public/pic.png`. R4 includes these inputs; the baseline commit remains unchanged.
+
+**Firefox manual acceptance (Lars).** Confirmed sequential local reveals and reversal, stable layout, Presenter restriction feedback, plain-mode navigation and restoration of next-preview visibility. In plain mode Audience followed navigation, blackout and restoration and reopened at the retained position. Reloading into fragment mode isolated the new presentation from the previous Audience window.
+
+**Accepted limits.** Progress after Overview was confirmed indirectly. Automatic external-screen selection was unavailable in the tested Firefox environment. Audience opened in a separate window on the same screen; physical two-screen placement remains unverified.
+
+**Development Practices feedback (local).** DP-IMP-001: one Extended assignment with two internal checkpoints (definition/resolution, then runtime/rendering) supported integrated delivery using shared fixtures. DP-IMP-008: recurring YAML validation defects prompted an architecture investigation after R3. [Approved Model B](docs/architecture.md#yaml-interpretation) unified scalar semantics and resolved C-R1 in R4. Investigate shared architectural causes earlier when defects recur across revisions.
+
+### Product Owner observations for 0.4E planning
+
+Consider each explicitly during planning. OBS-01 reaffirms approved scope. OBS-02–04 are proposals awaiting decisions.
+
+- **OBS-01:** Keep the approved Presenter cues: dim future fragments and indicate upcoming content.
+- **OBS-02:** Prefer consistent sequential numbering in Presenter and Overview, with a subdued hierarchical reference centered below each thumbnail. Keep logical references for YAML.
+- **OBS-03:** Disable Show All only when no slides are hidden. Keep it available even when every slide is hidden.
+- **OBS-04:** Consider a Home button immediately before Previous in the Presenter toolbar, using Home-key semantics. Keep Home distinct from Restart Presentation.
+
 ## Relevant limitations
 
-- The app loads a hardcoded Markdown import; general file loading is not implemented.
+- [URL selection](docs/getting-started.md#roles-and-urls) is limited to the bundled demo collection.
 - Presenter speaker notes are placeholders, and the development session ID is fixed (`dev-session`).
 - The app manages one Audience View window. Browser-specific screen-selection and fullscreen behavior remain variable.
 - Reference links resolve within a slide. Cross-slide behavior, compatibility-string fidelity and public token map offsets remain [open follow-ups](docs/architecture.md#representation-limits).
@@ -70,4 +94,4 @@ The current user interface is in English, while the shared Smedje default for us
 
 ## Next activities
 
-**0.4C implementation:** one [Extended Junie assignment](docs/design/v0.4.md#fragment-implementation-plan) with two internal checkpoints and [shared acceptance cases](docs/design/v0.4.md#fragment-acceptance-cases). In C, only zero-step plans participate in Audience synchronization. A previous Audience window may retain old content. D removes the [temporary restriction](docs/design/v0.4.md#synchronization) with fragment synchronization.
+**0.4D — Synchronization & Recovery planning.** Plan Presenter sessions, audience-safe snapshots and recovery under the [delivery plan](docs/design/v0.4.md#delivery-plan). Keep [C.16 and C.19](docs/design/v0.4.md#synchronization) until fragment synchronization is established.

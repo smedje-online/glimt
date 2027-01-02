@@ -1,8 +1,26 @@
 # Architecture
 
+## Accepted 0.4C pipeline
+
+`main.ts` assembles Vite's Markdown and YAML collections. `presentation-input.ts` resolves [URL selection](getting-started.md#roles-and-urls). Both roles validate the selected document and optional definition before activation. Presenter receives diagnostics; Audience receives no diagnostic details.
+
+### YAML interpretation
+
+**Model B**, approved by Lars on 30 December 2026 after the R3 investigation, keeps YAML parser objects inside `yaml-reader.ts`. Previously duplicate comparison interpreted explicit `!!float 1` numerically while application validation could accept the parser's fallback string. A slide-key guard alone would leave other string fields exposed to the same inconsistency.
+
+`scalarSemantics` supplies the effective YAML tag and value to both duplicate comparison and application projection. Both paths can call the pure helper independently. `fragment-definition.ts` requires a string tag and string value for source, keys, actions and selectors. YAML duplicate detection precedes separate Glimt reference normalization. A parser warning cannot turn a numeric key into a valid string reference.
+
+### Resolution and playback
+
+`public-structure.ts` derives slide-local identities from public Markdown tokens. `fragment-selector.ts` and `fragment-resolution.ts` resolve [ordered reveal groups and local recovery](markdown.md#external-fragment-definitions) without inspecting the DOM. Structural rendering carries identities through tight and loose lists, including blocks without paragraph wrappers. Local `AudienceView` changes CSS visibility on existing elements. Steps preserve geometry and require no parsing or rebuilding. Presenter previews, Overview and overflow measurements use complete content.
+
+`PresentationRuntime` receives group counts and stores progress per slide. Next and Previous consume available steps before moving. Section jumps and direct visits restore progress. Runtime reset clears the current slide; restart clears all progress and seeks the first visible root, retaining blackout if none exists. Both preserve hiding. Presenter controls and bindings for these operations await E.
+
+Under [C.16 and C.19](design/v0.4.md#synchronization), any effective group across the final plans disables separate Audience opening and both sync roles. Direct Audience displays no deck. Only zero-step selections use the B transport below. Synchronization and recovery for fragments await D.
+
 ## Accepted 0.4B pipeline
 
-On this branch `src/main.ts` imports `src/demos/introducing-glimt.md` in both roles. The following describes [accepted R5](../STATUS.md#04b-acceptance) against the [architecture decisions](design/v0.4.md#architecture-decisions).
+The following records [0.4B R5](../STATUS.md#04b-acceptance). The 0.4C extensions above retain these document and privacy boundaries.
 
 1. **Interpretation.** `parseDocument(source)` retains original source and normalizes line endings for parsing. A full `markdown-it` pass determines top-level separators, heading candidates and [note fences](markdown.md#private-notes). Token levels establish nesting. Mapped source lines distinguish actual closers from fences ending at EOF. Each private record keeps its one-based opener, original info and normalized body in source order.
 2. **Retention and public blocks.** `segmentHasNonWhitespaceSource` scans disjoint line ranges. A definition can emit zero visible tokens and still keep a slide. Edge whitespace drops out; internal whitespace keeps a position with an empty token list. `publicTokensFor` parses each non-whitespace segment once using its original lines, including fences. It filters top-level private fences by their previously classified, segment-relative opener lines and clears token metadata recursively. This keeps lists and code blocks separate across notes. No parse runs per note.
@@ -20,7 +38,7 @@ The [delivery plan](design/v0.4.md#delivery-plan) places fragment definitions an
 
 ## Completed v0.3.0 architecture and history
 
-Everything below, including the diagram, component descriptions and synchronization history, describes v0.3.0 or earlier. For current parsing, rendering, navigation and visibility use the [0.4B pipeline](#accepted-04b-pipeline) above.
+Everything below, including the diagram, component descriptions and synchronization history, describes v0.3.0 or earlier. For current behavior start with the [0.4C pipeline](#accepted-04c-pipeline).
 
 The prototype has a small pipeline: `main.ts` loads one Markdown source, the document layer splits it into slides, the renderer converts each slide to HTML, and the audience view connects the rendered elements to presentation state. Synchronization between Presenter and Audience tabs is handled by the sync layer (`sync.ts`) using the `BroadcastChannel` transport.
 

@@ -19,8 +19,8 @@ Glimt is **independent of Marp Core**. Marp inspired the project, but its former
 ## Product baseline and scope
 
 - The completed product baseline is **v0.3.0**, a functional experimental prototype, not a claim of public release.
-- **v0.4 — Hierarchical Navigation & Fragments** is in progress. Lars accepted 0.4B R5 on 27 December 2026 with three non-blocking observations. On 29 December 2026 Lars accepted the [0.4C design, delivery plan and acceptance criteria](docs/design/v0.4.md) through R2 as the authoritative baseline for Junie's implementation. Transitions & Animations follow in v0.5.
-- See [project status](STATUS.md) for the accepted candidate, earlier decisions and limitations. The component notes below describe this branch through 0.4B.
+- **v0.4 — Hierarchical Navigation & Fragments** is in progress. Lars accepted 0.4B R5 on 27 December 2026, the [0.4C design](docs/design/v0.4.md) through R2 on 29 December and [0.4C R4](STATUS.md#04c-acceptance) on 2 January 2027. Next: 0.4D — Synchronization & Recovery planning. Transitions & Animations follow in v0.5.
+- Preserve C.16/C.19 isolation in both roles for any effective fragment step until D implements fragment synchronization. Consult [0.4E observations](STATUS.md#product-owner-observations-for-04e-planning) during E planning.
 - Do not turn roadmap ideas into present-day defects or broaden a task without a concrete requirement.
 
 ## Project-specific architecture and constraints
@@ -30,6 +30,7 @@ Glimt is **independent of Marp Core**. Marp inspired the project, but its former
 - `parseDocument(source)` in `src/document.ts` uses top-level `---` thematic breaks, derives hierarchy and separates private fenced notes. HTML comments can be public. Pass `projectPublicSlides` output to views and use `renderPublicSlide` for structured rendering. Preserve [source and privacy boundaries](docs/architecture.md#accepted-04b-pipeline).
 - `PresentationRuntime` manages presentation state/navigation without depending on Markdown, DOM, or a server. `AudienceView` reflects runtime state in the audience display.
 - `main.ts` is the composition root for document parsing, rendering, runtime, views, and keyboard handling.
+- Keep [Model B](docs/architecture.md#yaml-interpretation) scalar semantics shared within `yaml-reader.ts`. Resolve selectors against public structure before rendering. Keep plans in the view layer during playback and pass only group counts to the runtime for fragment navigation.
 - Preserve the separation between document interpretation, HTML rendering, presentation state, views, and any future server/build components. Verify current file locations and APIs before relying on this summary.
 - Prefer standard Markdown, open browser standards, portability, and minimal mandatory external services. Treat Markdown edge cases and documented limitations as things to verify.
 - Do not change architecture or add major dependencies without discussing alternatives and obtaining product-owner approval.

@@ -4,7 +4,7 @@ Glimt is an experimental, independent presentation engine built with open web te
 
 ## What Glimt does
 
-This branch includes the accepted 0.4B implementation. It provides a **Presenter View** and synchronized **Audience View** for two-screen presentations:
+This branch includes [0.4C](STATUS.md#04c-acceptance). Use local Presentation Mode for fragments. For two screens, use `?plain` or a deck with no effective reveal steps.
 
 - **Presenter View** — Two-column layout with current and next slide previews, clock, placeholder speaker-notes area, progress bar, and a persistent toolbar with navigation and visibility controls.
 - **Audience View** — Clean, full-window slide display synchronized with the Presenter via `BroadcastChannel`. Supports fullscreen with an auto-hiding toolbar.
@@ -12,11 +12,12 @@ This branch includes the accepted 0.4B implementation. It provides a **Presenter
 - **Presentation Mode** — Toggle fullscreen presentation in the Presenter window (`F` key), independent of the managed Audience View.
 - **Display selection** — Choose a target display for the Audience View via the Start Presentation dialog (`P` key), with automatic screen discovery (Chromium) or manual placement fallback.
 - **Keyboard Shortcuts Help** — Modal dialog (`?` button) showing all available shortcuts grouped by context.
-- **Hierarchical navigation** — Right and Left visit visible slides in document order. Down and Up jump between section roots. Headings determine hierarchy; a top-level `---` thematic break separates slides.
+- **Local fragments** — Define reveals in [external YAML](docs/markdown.md#external-fragment-definitions). Right reveals the next group and Left reverses it. Each slide remembers its progress.
+- **Hierarchical navigation** — Once no step remains in that direction, Right and Left visit visible slides in document order. Down and Up jump between section roots. Headings determine hierarchy; a top-level `---` thematic break separates slides.
 - **Slide visibility and blackout** — Hiding a slide also hides its descendants. A hidden active slide blacks out Audience View. Use **Show All** in Slide Overview to restore every slide.
 - **Overflow detection** — Automatically detects when slide content exceeds the 16:9 slide boundaries and reports warnings.
 
-The presentation is loaded from a hardcoded Markdown import in `src/main.ts`. General file loading and CLI are not yet implemented.
+Choose a bundled presentation [by URL](docs/getting-started.md#roles-and-urls). General file loading and CLI are not yet implemented.
 
 ## Quick Start
 
@@ -27,9 +28,9 @@ npm install
 npm run dev
 ```
 
-Open the local URL printed by Vite. The default page opens Presenter View. Append `?role=audience` to open an Audience View.
+Open the local URL printed by Vite for **Introducing Glimt**. For a short example, append `?presentation=five.md`, press `F`, then press Right three times to visit slide 2 and reveal A and B. For synchronized Audience View, load `?plain` and press `P`.
 
-Edit `src/demos/introducing-glimt.md` or change the Markdown import in `src/main.ts`. Run `npm test` for the test suite or `npm run build` to type-check and build the app.
+Edit `src/demos/introducing-glimt.md` and its optional sibling `introducing-glimt.glimt.yaml`. Run `npm test` for the test suite or `npm run build` to type-check and build the app.
 
 **Privacy:** HTML comments may appear publicly. Glimt excludes [private fenced notes](docs/markdown.md#private-notes) from public slides. Both windows load the Markdown source, so anyone with source access can read the notes. Presenter notes display is still a placeholder.
 
@@ -41,7 +42,7 @@ Glimt uses TypeScript, Vite, `markdown-it` for Markdown parsing and rendering, V
 
 Glimt is developed through small, testable milestones. Planned work includes:
 
-- **v0.4** — [Hierarchical Navigation & Fragments](docs/design/v0.4.md) is in progress. The 0.4C fragment design is accepted; implementation is next.
+- **v0.4** — [Hierarchical Navigation & Fragments](docs/design/v0.4.md) is in progress. Next: 0.4D — Synchronization & Recovery planning.
 - **v0.5** — Transitions & Animations
 - Later, in order: Themes and advanced layouts (formerly v0.5), then CLI, local server, and offline HTML distribution (formerly v0.6). Revised numbers await owner approval.
 
@@ -49,7 +50,7 @@ These are directions, not release commitments.
 
 ## Project status
 
-v0.3.0 remains the last completed version of this experimental prototype. [0.4B acceptance](STATUS.md#04b-acceptance) covers one iteration within v0.4. No public release is authorized.
+v0.3.0 remains the last completed version of this experimental prototype. No public release is authorized.
 
 ## Browser Compatibility
 

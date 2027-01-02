@@ -1,6 +1,6 @@
 # Glimt — Project Foundation and Working Instructions
 
-**Revision:** 29 December 2026 — 0.4B completed within v0.4; 0.4C design accepted
+**Revision:** 2 January 2027 — 0.4B and [0.4C](../STATUS.md#04c-acceptance) completed within v0.4
 **Status:** Functional prototype with Presenter View and Audience View synchronization; no public release
 **Project:** Glimt
 **Working tagline:** *Present freely.*
@@ -67,7 +67,7 @@ Milestone **v0.3.0 is functionally achieved for the prototype**, not a productio
 
 ## 4. Document model and slide boundaries
 
-On the 0.4B branch, `parseDocument(source)` returns the original source, slides and diagnostics. Top-level `---` thematic breaks delimit slides. The first public block determines whether a slide has its own heading rank. A slide without one inherits the previous rank, initially H1. Each slide has a zero-based index, rank, depth, parent index and hierarchical reference.
+`parseDocument(source)` returns the original source, slides and diagnostics. Top-level `---` thematic breaks delimit slides. The first public block determines whether a slide has its own heading rank. A slide without one inherits the previous rank, initially H1. Each slide has a zero-based index, rank, depth, parent index and hierarchical reference.
 
 Whitespace-only edge segments are discarded. Internal blanks, reference definitions and even empty notes can retain positions without visible content. The [authoring guide](markdown.md) explains boundaries, hierarchy and private fences. HTML comments can appear publicly. Presenter notes display remains deferred.
 
@@ -78,6 +78,11 @@ The document layer keeps private notes separately from structured public blocks.
 ```mermaid
 flowchart TD
     A[Markdown .md] --> B[main.ts: composition root]
+    Y[Optional YAML definition] --> B
+    B --> V[Definition validation and fragment resolution]
+    D --> V
+    V -->|group counts| G
+    V -->|local plans| H
     B --> C[Document Layer: document.ts]
     C --> D[Public slide model: structured blocks]
     D -->|parent indices and references| G
@@ -87,7 +92,7 @@ flowchart TD
     F --> H[AudienceView: audience-view.ts]
     G -->|state changes| H
     H --> I[Browser DOM: active slide + counter]
-    G -->|PresenterSync| J[Sync Layer: sync.ts]
+    G -->|Zero steps only: PresenterSync| J[Sync Layer: sync.ts]
     J --> K[BroadcastChannel Transport: transport.ts]
     K --> L[BroadcastChannel]
     L --> K2[BroadcastChannel Transport: transport.ts]
@@ -106,7 +111,7 @@ flowchart TD
 
 Responsibilities:
 
-- **Document Layer:** Uses `markdown-it` to derive boundaries, hierarchy, private notes and structured public blocks. Validates the whole candidate before activation.
+- **Document Layer:** Uses `markdown-it` to derive boundaries, hierarchy, private notes and structured public blocks.
 - **Renderer (`MarkdownItRenderer`):** Renders public tokens through `SlideRenderer` with raw HTML disabled.
 - **Presentation Runtime:** Manages position, sequential and section navigation, and explicit and inherited visibility independently of Markdown and the DOM.
 - **Audience View:** Updates DOM element visibility and the slide counter from runtime events. Supports responsive scaling and blackout.
@@ -117,9 +122,9 @@ Responsibilities:
 - **Keyboard Shortcuts Help:** Modal listing keyboard shortcuts.
 - **Sync Layer (`PresenterSync`/`AudienceSync`):** Role-based synchronization between Presenter and Audience through `BroadcastChannel`.
 - **Overflow Detection:** Detects slide content exceeding 16:9 bounds.
-- **`main.ts`:** Loads Markdown, projects public slides and initializes the selected role after checking startup diagnostics.
+- **`main.ts`:** Coordinates URL selection, document parsing, public projection, YAML validation and fragment resolution before activating the selected role.
 
-The runtime remains independent of Markdown, the DOM, and a server. Presenter View and Audience View are implemented and synchronized.
+The runtime remains independent of Markdown, YAML, the DOM and a server. It retains per-slide progress. [Local fragment playback](architecture.md#accepted-04c-pipeline) temporarily excludes separate Audience synchronization under C.16 and C.19.
 
 ## 6. Technology stack and development environment
 
@@ -128,6 +133,7 @@ The runtime remains independent of Markdown, the DOM, and a server. Presenter Vi
 | Language | TypeScript |
 | Development server and frontend build | Vite |
 | Markdown parsing | `markdown-it` |
+| External definitions | `yaml` via [Model B](architecture.md#yaml-interpretation) |
 | HTML rendering | `MarkdownItRenderer` through `SlideRenderer` |
 | UI | Vanilla TypeScript, HTML, and CSS; no UI framework |
 | Tests | Vitest (unit tests) and Playwright (E2E tests) |
@@ -136,7 +142,7 @@ The runtime remains independent of Markdown, the DOM, and a server. Presenter Vi
 | Version control and hosting | Git and GitHub |
 | Node.js | Node 26 is used in the current development environment through nvm |
 
-`src/main.ts` imports `src/demos/introducing-glimt.md`. Keep Introducing Glimt as primary demo and technical cases in separate fixtures. Demos must follow the current specification; no historical file preservation or migration is required.
+The [bundled collection](getting-started.md#roles-and-urls) defaults to `src/demos/introducing-glimt.md`. Keep Introducing Glimt as primary demo and technical cases in separate fixtures. Demos must follow the current specification; no historical file preservation or migration is required.
 
 Local development:
 
@@ -178,7 +184,7 @@ Milestones indicate direction, not release commitments.
 | **0.1** | Markdown parsing, rendering, and runtime | **Functionally achieved:** Markdown → slides → HTML → navigation; tests and documentation |
 | **0.2** | Presenter View and synchronization | **Functionally achieved:** Presenter View, Audience View, `BroadcastChannel` synchronization, slide visibility, blackout, and overflow detection |
 | **0.3** | Presenter toolbar, slide overview, and presentation controls | **Functionally achieved:** Toolbar, Slide Overview, Keyboard Shortcuts Help, Presentation Mode, Start Presentation display selection, and Audience fullscreen |
-| **0.4** | Hierarchical Navigation & Fragments | In progress. 0.4B completed 27 December 2026; [0.4C design](design/v0.4.md#delivery-plan) accepted 29 December 2026 |
+| **0.4** | Hierarchical Navigation & Fragments | In progress. 0.4B completed 27 December 2026; [0.4C design](design/v0.4.md#delivery-plan) accepted 29 December 2026; 0.4C completed 2 January 2027 |
 | **0.5** | Transitions & Animations | Planned motion between slides and reveal states |
 | Later (formerly 0.5) | Themes and advanced layouts | CSS-based themes and layout options |
 | Later (formerly 0.6) | CLI, local server, and offline HTML | `present` and `build` with portable execution |
@@ -254,7 +260,7 @@ Update relevant documentation alongside significant code changes. Describe curre
 
 ## 12. Next actions
 
-See [project status](../STATUS.md) for acceptance history. Next: [0.4C implementation](design/v0.4.md#fragment-implementation-plan).
+See [project status](../STATUS.md) for acceptance history. Next: [0.4D — Synchronization & Recovery planning](design/v0.4.md#delivery-plan).
 
 ---
 
