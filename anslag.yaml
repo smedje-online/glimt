@@ -1,0 +1,19 @@
+version: 1
+inputs:
+  environment: [CI, NODE_ENV, NODE_OPTIONS]
+verification:
+  - id: test
+    command: npm
+    args: ["test"]
+    timeout: 300
+    reuse: true
+  - id: build
+    command: npm
+    args: ["run", "build"]
+    timeout: 180
+    reuse: false
+  - id: chromium
+    command: npx
+    args: ["--no-install", "playwright", "test", "--project=chromium"]
+    timeout: 600
+    reuse: false
