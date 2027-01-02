@@ -24,7 +24,7 @@ async function mockScreenDiscovery(page: import('@playwright/test').Page) {
 
 test.describe('Start Presentation Dialog (v0.3D.2B)', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/?role=presenter')
+    await page.goto('/?role=presenter&plain')
     await page.waitForSelector('#presenter-view', { timeout: 10000 })
   })
 
@@ -161,7 +161,7 @@ test.describe('Start Presentation Dialog (v0.3D.2B)', () => {
 
 test.describe('Start Presentation Dialog — Mocked screen discovery (v0.3D.2B)', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/?role=presenter')
+    await page.goto('/?role=presenter&plain')
     await page.waitForSelector('#presenter-view', { timeout: 10000 })
     await mockScreenDiscovery(page)
   })
@@ -299,7 +299,7 @@ test.describe('Start Presentation Dialog — Mocked screen discovery (v0.3D.2B)'
 
 test.describe('Start Presentation Dialog — Browser smoke test (v0.3D.2B)', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/?role=presenter')
+    await page.goto('/?role=presenter&plain')
     await page.waitForSelector('#presenter-view', { timeout: 10000 })
   })
 
@@ -343,7 +343,7 @@ test.describe('Start Presentation Dialog — Browser smoke test (v0.3D.2B)', () 
  */
 test.describe('Audience View Fullscreen (v0.3D.2B)', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/?role=audience')
+    await page.goto('/?role=audience&plain')
     await page.waitForSelector('#presentation', { timeout: 10000 })
   })
 

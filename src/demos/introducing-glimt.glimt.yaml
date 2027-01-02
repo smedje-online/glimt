@@ -1,0 +1,5 @@
+source: introducing-glimt.md
+slides:
+  "3.3":
+    fragments:
+      - showEach: paragraphs

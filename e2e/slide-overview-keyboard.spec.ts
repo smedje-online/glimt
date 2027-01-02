@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 
 test.describe('Slide Overview keyboard activation', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/?role=presenter')
+    await page.goto('/?role=presenter&plain')
     await page.waitForSelector('#presenter-view', { timeout: 10000 })
   })
 

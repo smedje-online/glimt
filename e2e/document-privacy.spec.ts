@@ -82,8 +82,8 @@ test('long private notes do not change public blocks, layout or overflow', async
       const presenter = await context.newPage()
       const audience = await context.newPage()
       try {
-        await presenter.goto(`${fixtureServer.url}/?role=presenter`)
-        await audience.goto(`${fixtureServer.url}/?role=audience`)
+        await presenter.goto(`${fixtureServer.url}/?role=presenter&plain`)
+        await audience.goto(`${fixtureServer.url}/?role=audience&plain`)
         await expect(presenter.locator('#presenter-view')).toBeVisible()
         await expect(audience.locator('#status')).toHaveText('1 / 1')
         expect(servedFixtures).toBe(2)
@@ -190,8 +190,8 @@ test('T04 notes-only edge slides stay navigable and distinguishable from blackou
   const presenter = await context.newPage()
   const audience = await context.newPage()
   try {
-    await presenter.goto(`${fixtureServer.url}/?role=presenter`)
-    await audience.goto(`${fixtureServer.url}/?role=audience`)
+    await presenter.goto(`${fixtureServer.url}/?role=presenter&plain`)
+    await audience.goto(`${fixtureServer.url}/?role=audience&plain`)
     await expect(presenter.locator('.pv-progress-text')).toHaveText('1 / 4')
     await expect(audience.locator('#status')).toHaveText('1 / 4')
     await expect(audience.locator('#slides')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
@@ -272,8 +272,8 @@ test('exact T11 repeated public text is private-safe and layout-invariant in pai
       const presenter = await context.newPage()
       const audience = await context.newPage()
       try {
-        await presenter.goto(`${fixtureServer.url}/?role=presenter`)
-        await audience.goto(`${fixtureServer.url}/?role=audience`)
+        await presenter.goto(`${fixtureServer.url}/?role=presenter&plain`)
+        await audience.goto(`${fixtureServer.url}/?role=audience&plain`)
         await expect(presenter.locator('.pv-current-preview .pv-slide-content p')).toHaveCount(2)
         await expect(audience.locator('.glimt-slide.is-active p')).toHaveCount(2)
         await expect(audience.locator('#status')).toHaveText('1 / 1')
@@ -372,8 +372,8 @@ async function assertPrivacyFixtures(browser: Browser, fixtureURL: string): Prom
     })
 
     try {
-      await presenter.goto(`${fixtureURL}/?role=presenter`)
-      await audience.goto(`${fixtureURL}/?role=audience`)
+      await presenter.goto(`${fixtureURL}/?role=presenter&plain`)
+      await audience.goto(`${fixtureURL}/?role=audience&plain`)
       await expect(presenter.locator('#presenter-view')).toBeVisible()
       await expect(audience.locator('#status')).toHaveText(`1 / ${fixture.slides}`)
       expect(servedFixtures).toBe(2)
@@ -526,13 +526,13 @@ test('T08 nested quote and list notes reject both initial views without partial 
       })
 
       try {
-        await presenter.goto(`${fixtureServer.url}/?role=presenter`)
+        await presenter.goto(`${fixtureServer.url}/?role=presenter&plain`)
         await expect(presenter.locator('[role="alert"]')).toContainText('line 3')
         await expect(presenter.locator('[role="alert"]')).toContainText('Presentation could not start')
         await expect(presenter.locator('.glimt-slide')).toHaveCount(0)
         await expect(presenter.locator('#presenter-view')).toHaveCount(0)
 
-        await audience.goto(`${fixtureServer.url}/?role=audience`)
+        await audience.goto(`${fixtureServer.url}/?role=audience&plain`)
         await expect(audience.locator('#presentation')).toHaveAttribute('aria-label', 'Presentation unavailable')
         await expect(audience.locator('.glimt-slide')).toHaveCount(0)
         await expect(audience.locator('#status')).toHaveCount(0)
@@ -601,13 +601,13 @@ test('a malformed note rejects the complete initial document before either view 
   })
 
   try {
-    await presenter.goto(`${fixtureServer.url}/?role=presenter`)
+    await presenter.goto(`${fixtureServer.url}/?role=presenter&plain`)
     await expect(presenter.locator('[role="alert"]')).toContainText('line 3')
     await expect(presenter.locator('[role="alert"]')).toContainText('Presentation could not start')
     await expect(presenter.locator('.glimt-slide')).toHaveCount(0)
     expect(await presenter.locator('#app').innerText()).not.toContain('PRIVATE_CANARY')
 
-    await audience.goto(`${fixtureServer.url}/?role=audience`)
+    await audience.goto(`${fixtureServer.url}/?role=audience&plain`)
     await expect(audience.locator('#presentation')).toHaveAttribute('aria-label', 'Presentation unavailable')
     await expect(audience.locator('.glimt-slide')).toHaveCount(0)
     await expect(audience.locator('#status')).toHaveCount(0)

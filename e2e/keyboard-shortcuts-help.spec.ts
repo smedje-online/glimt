@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 
 test.describe('Keyboard Shortcuts Help', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/?role=presenter')
+    await page.goto('/?role=presenter&plain')
     await page.waitForSelector('#presenter-view', { timeout: 10000 })
   })
 
@@ -125,7 +125,7 @@ test.describe('Keyboard Shortcuts Help', () => {
   })
 
   test('help dialog is unavailable in Audience View', async ({ page }) => {
-    await page.goto('/?role=audience')
+    await page.goto('/?role=audience&plain')
     await page.waitForSelector('#presentation', { timeout: 10000 })
 
     // The help button should not exist in Audience View

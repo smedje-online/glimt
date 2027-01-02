@@ -80,6 +80,8 @@ export class PresenterView {
     private resizeObserver: ResizeObserver | null = null
     private pendingScaleFrame: number | null = null
     private disposed = false
+    private lastPreviewSlideIndex = -1
+    private lastNextPreviewIndex = -2
 
     // Slide Overview — lazily created, disposed on close
     private overview: SlideOverview | null = null
@@ -93,6 +95,7 @@ export class PresenterView {
     // Audience View — callbacks provided by PresentationModeCoordinator
     private readonly onOpenAudience: (selection?: PlacementSelection) => void
     private readonly onCloseAudience: () => void
+    private readonly audienceAllowed: boolean
     private popupToastTimeout: number | null = null
     private audienceViewOpen = false
 
@@ -103,7 +106,8 @@ export class PresenterView {
         renderer: SlideRenderer,
         overflowResultStore: OverflowResultStore | null,
         onOpenAudience: (selection?: PlacementSelection) => void,
-        onCloseAudience: () => void
+        onCloseAudience: () => void,
+        audienceAllowed = true
     ) {
         this.runtime = runtime
         this.slides = slides
@@ -111,6 +115,7 @@ export class PresenterView {
         this.overflowResultStore = overflowResultStore ?? null
         this.onOpenAudience = onOpenAudience
         this.onCloseAudience = onCloseAudience
+        this.audienceAllowed = audienceAllowed
 
         this.root = this.buildLayout()
         container.appendChild(this.root)
@@ -207,9 +212,16 @@ export class PresenterView {
         const activeIndex = this.runtime.activeIndex
         const totalSlides = this.runtime.totalSlides
 
-        // Update slide previews
-        this.renderSlidePreview(this.currentPreview, activeIndex)
-        this.renderNextSlidePreview(this.nextPreview)
+        // Fragment progress changes must not rebuild complete-content previews.
+        if (activeIndex !== this.lastPreviewSlideIndex) {
+            this.renderSlidePreview(this.currentPreview, activeIndex)
+            this.lastPreviewSlideIndex = activeIndex
+        }
+        const nextIndex = this.runtime.getNextDestination() ?? -1
+        if (nextIndex !== this.lastNextPreviewIndex) {
+            this.renderNextSlidePreview(this.nextPreview)
+            this.lastNextPreviewIndex = nextIndex
+        }
 
         // Update progress
         this.updateProgress(activeIndex, totalSlides)
@@ -232,6 +244,7 @@ export class PresenterView {
         this.updateHiddenIndicator(this.currentPreview, activeIndex)
         // Update next slide preview — it may need to skip hidden slides
         this.renderNextSlidePreview(this.nextPreview)
+        this.lastNextPreviewIndex = this.runtime.getNextDestination() ?? -1
         this.updateOverflowWarnings()
     }
 
@@ -638,6 +651,10 @@ export class PresenterView {
      */
     openStartPresentationDialog(): void {
         if (this.disposed) return
+        if (!this.audienceAllowed) {
+            this.showFragmentAudienceNotice()
+            return
+        }
 
         // If dialog is already open, do nothing
         if (this.startPresentationDialog) return
@@ -739,6 +756,27 @@ export class PresenterView {
         this.popupToastTimeout = window.setTimeout(() => {
             this.hidePopupBlockToast()
         }, 5000)
+    }
+
+    showFragmentAudienceNotice(): void {
+        if (this.disposed) return
+        this.hidePopupBlockToast()
+
+        const toast = document.createElement('div')
+        toast.className = 'pv-popup-block-toast'
+        toast.setAttribute('role', 'status')
+        const message = document.createElement('span')
+        message.textContent = 'Audience View is unavailable during fragment playback. Use local Presentation Mode (F).'
+        const closeButton = document.createElement('button')
+        closeButton.type = 'button'
+        closeButton.className = 'pv-popup-block-close'
+        closeButton.setAttribute('aria-label', 'Dismiss')
+        closeButton.textContent = '×'
+        closeButton.addEventListener('click', () => this.hidePopupBlockToast())
+        toast.append(message, closeButton)
+        this.root.appendChild(toast)
+
+        this.popupToastTimeout = window.setTimeout(() => this.hidePopupBlockToast(), 5000)
     }
 
     private hidePopupBlockToast(): void {

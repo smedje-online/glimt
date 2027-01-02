@@ -15,8 +15,8 @@ test('a reference-definition slide stays blank, numbered, and navigable', async 
   const presenter = await context.newPage()
   const audience = await context.newPage()
   try {
-    await presenter.goto(`${fixtureServer.url}/?role=presenter`)
-    await audience.goto(`${fixtureServer.url}/?role=audience`)
+    await presenter.goto(`${fixtureServer.url}/?role=presenter&plain`)
+    await audience.goto(`${fixtureServer.url}/?role=audience&plain`)
 
     await expect(presenter.locator('.pv-progress-text')).toHaveText('1 / 2')
     await expect(audience.locator('#status')).toHaveText('1 / 2')
@@ -75,8 +75,8 @@ for (const [id, whitespace] of [
     })
 
     try {
-      await presenter.goto(`${fixtureServer.url}/?role=presenter`)
-      await audience.goto(`${fixtureServer.url}/?role=audience`)
+      await presenter.goto(`${fixtureServer.url}/?role=presenter&plain`)
+      await audience.goto(`${fixtureServer.url}/?role=audience&plain`)
       await expect(presenter.locator('.pv-progress-text')).toHaveText('1 / 3')
       await expect(audience.locator('#status')).toHaveText('1 / 3')
       await expect(presenter.locator('.pv-overflow-summary')).toBeHidden()

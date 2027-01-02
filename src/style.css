@@ -77,6 +77,19 @@ body,
   display: none !important;
 }
 
+.glimt-fragment-hidden,
+.glimt-fragment-hidden * {
+  visibility: hidden !important;
+}
+
+pre:has(> code.glimt-fragment-hidden) {
+  visibility: hidden !important;
+}
+
+.glimt-fragment-marker-hidden::marker {
+  color: transparent !important;
+}
+
 .glimt-slide h1 {
   font-size: 2em;
   margin: 0 0 0.6em;

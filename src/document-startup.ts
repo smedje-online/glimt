@@ -1,13 +1,26 @@
 import type { DocumentDiagnostic } from './document'
+import type { Diagnostic } from './diagnostics'
 import type { Role } from './role-detection'
 
-export function reportDocumentWarnings(diagnostics: readonly DocumentDiagnostic[], role: Role): void {
+type StartupDiagnostic = DocumentDiagnostic | Diagnostic
+
+function formatLocation(diagnostic: StartupDiagnostic): string {
+    const line = diagnostic.location?.line
+    const column = diagnostic.location && 'column' in diagnostic.location ? diagnostic.location.column : undefined
+    const path = 'path' in diagnostic ? diagnostic.path : undefined
+    const location = line === undefined
+        ? ''
+        : `line ${line}${column === undefined ? '' : `, column ${column}`}${path ? ` in ${path}` : ''}`
+    const parts = [location, path && line === undefined ? path : ''].filter(Boolean)
+    return parts.length === 0 ? '' : ` (${parts.join(', ')})`
+}
+
+export function reportDocumentWarnings(diagnostics: readonly StartupDiagnostic[], role: Role): void {
     if (role !== 'presenter') return
 
     for (const diagnostic of diagnostics) {
         if (diagnostic.severity !== 'warning') continue
-        const location = diagnostic.location ? ` (line ${diagnostic.location.line})` : ''
-        console.warn(`[${diagnostic.code}] ${diagnostic.message}${location}`)
+        console.warn(`[${diagnostic.code}] ${diagnostic.message}${formatLocation(diagnostic)}`)
     }
 }
 
@@ -22,7 +35,7 @@ export function renderNoSlidesState(container: HTMLElement, role: Role): void {
 export function renderDocumentErrorState(
     container: HTMLElement,
     role: Role,
-    diagnostics: readonly DocumentDiagnostic[]
+    diagnostics: readonly StartupDiagnostic[]
 ): void {
     if (role !== 'presenter') {
         container.innerHTML = '<main id="presentation" aria-label="Presentation unavailable"></main>'
@@ -43,8 +56,7 @@ export function renderDocumentErrorState(
     const list = document.createElement('ul')
     for (const diagnostic of errors) {
         const item = document.createElement('li')
-        const location = diagnostic.location ? ` (line ${diagnostic.location.line})` : ''
-        item.textContent = `${diagnostic.message}${location}`
+        item.textContent = `${diagnostic.message}${formatLocation(diagnostic)}`
         list.appendChild(item)
     }
     alert.appendChild(list)

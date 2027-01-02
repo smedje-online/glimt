@@ -15,8 +15,14 @@ export class PresentationRuntime {
     private readonly hiddenSlides = new Set<number>()
     private readonly navigation: readonly SlideNavigation[]
     private readonly roots: readonly number[]
+    private readonly fragmentGroupCounts: readonly number[]
+    private readonly fragmentProgress: number[]
 
-    constructor(slideCount: number, navigation?: readonly SlideNavigation[]) {
+    constructor(
+        slideCount: number,
+        navigation?: readonly SlideNavigation[],
+        fragmentGroupCounts?: readonly number[]
+    ) {
         if (!Number.isInteger(slideCount) || slideCount < 1) {
             throw new Error('Presentation must contain at least one slide')
         }
@@ -30,6 +36,12 @@ export class PresentationRuntime {
         if (this.navigation.length !== slideCount) {
             throw new Error('Slide navigation structure must match the slide count')
         }
+        this.fragmentGroupCounts = fragmentGroupCounts ?? Array.from({ length: slideCount }, () => 0)
+        if (this.fragmentGroupCounts.length !== slideCount ||
+            this.fragmentGroupCounts.some(count => !Number.isInteger(count) || count < 0)) {
+            throw new Error('Fragment group counts must be nonnegative integers and match the slide count')
+        }
+        this.fragmentProgress = Array.from({ length: slideCount }, () => 0)
         for (let index = 0; index < this.navigation.length; index++) {
             const parentIndex = this.navigation[index].parentIndex
             if (parentIndex !== null && (!Number.isInteger(parentIndex) || parentIndex < 0 || parentIndex >= index)) {
@@ -51,6 +63,30 @@ export class PresentationRuntime {
 
     get totalSlides(): number {
         return this.slideCount
+    }
+
+    get currentFragmentProgress(): number {
+        return this.fragmentProgress[this.currentIndex]
+    }
+
+    get currentFragmentGroupCount(): number {
+        return this.fragmentGroupCounts[this.currentIndex]
+    }
+
+    get totalFragmentSteps(): number {
+        return this.fragmentGroupCounts.reduce((total, count) => total + count, 0)
+    }
+
+    fragmentProgressAt(index: number): number {
+        return this.fragmentProgress[index] ?? 0
+    }
+
+    fragmentGroupCountAt(index: number): number {
+        return this.fragmentGroupCounts[index] ?? 0
+    }
+
+    get fragmentProgressBySlide(): number[] {
+        return [...this.fragmentProgress]
     }
 
     /**
@@ -100,7 +136,7 @@ export class PresentationRuntime {
      * Used by UI components to disable/enable the Next button.
      */
     canGoNext(): boolean {
-        return this.getNextDestination() !== null
+        return this.canRevealNextFragment() || this.getNextDestination() !== null
     }
 
     /**
@@ -108,7 +144,7 @@ export class PresentationRuntime {
      * Used by UI components to disable/enable the Previous button.
      */
     canGoPrevious(): boolean {
-        return this.getPreviousDestination() !== null
+        return this.canHidePreviousFragment() || this.getPreviousDestination() !== null
     }
 
     getNextDestination(): number | null {
@@ -205,10 +241,20 @@ export class PresentationRuntime {
     }
 
     next(): void {
+        if (this.canRevealNextFragment()) {
+            this.fragmentProgress[this.currentIndex]++
+            this.notify()
+            return
+        }
         this.navigateTo(this.getNextDestination())
     }
 
     previous(): void {
+        if (this.canHidePreviousFragment()) {
+            this.fragmentProgress[this.currentIndex]--
+            this.notify()
+            return
+        }
         this.navigateTo(this.getPreviousDestination())
     }
 
@@ -226,6 +272,31 @@ export class PresentationRuntime {
 
     goToLastSection(): void {
         this.navigateTo(this.getLastSectionDestination())
+    }
+
+    resetCurrentSlide(): boolean {
+        if (this.fragmentProgress[this.currentIndex] === 0) return false
+        this.fragmentProgress[this.currentIndex] = 0
+        this.notify()
+        return true
+    }
+
+    restartPresentation(): boolean {
+        let changed = false
+        for (let index = 0; index < this.fragmentProgress.length; index++) {
+            if (this.fragmentProgress[index] > 0) {
+                this.fragmentProgress[index] = 0
+                changed = true
+            }
+        }
+
+        const firstVisibleRoot = this.getFirstSectionDestination()
+        if (firstVisibleRoot !== null && firstVisibleRoot !== this.currentIndex) {
+            this.currentIndex = firstVisibleRoot
+            changed = true
+        }
+        if (changed) this.notify()
+        return changed
     }
 
     goTo(index: number): void {
@@ -327,6 +398,16 @@ export class PresentationRuntime {
             if (!this.isSlideEffectivelyHidden(index)) return index
         }
         return null
+    }
+
+    private canRevealNextFragment(): boolean {
+        return !this.isSlideEffectivelyHidden(this.currentIndex) &&
+            this.fragmentProgress[this.currentIndex] < this.fragmentGroupCounts[this.currentIndex]
+    }
+
+    private canHidePreviousFragment(): boolean {
+        return !this.isSlideEffectivelyHidden(this.currentIndex) &&
+            this.fragmentProgress[this.currentIndex] > 0
     }
 
     private navigateTo(destination: number | null): void {
